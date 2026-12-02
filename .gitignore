@@ -1,0 +1,14 @@
+# secrets
+.env
+
+# backend
+backend/target/
+backend/uploads/
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+*.iml

@@ -1,0 +1,72 @@
+package com.library.book;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.jpa.domain.Specification;
+
+/**
+ * Optional search filters combined with AND; a filter that is not given adds no condition.
+ */
+final class BookSpecifications {
+
+	private BookSpecifications() {
+	}
+
+	/** @param genreIds the filter's genres expanded with their descendants; null = no genre filter */
+	static Specification<Book> matching(BookFilter filter, Set<Long> genreIds) {
+		return (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			String q = filter.q();
+			if (filter.active() != null) {
+				predicates.add(cb.equal(root.get("active"), filter.active()));
+			}
+			if (filter.availability() == BookFilter.Availability.AVAILABLE) {
+				predicates.add(cb.greaterThan(root.get("availableCopies"), 0));
+			}
+			else if (filter.availability() == BookFilter.Availability.OUT_OF_STOCK) {
+				predicates.add(cb.equal(root.get("availableCopies"), 0));
+			}
+			if (filter.authors() != null && !filter.authors().isEmpty()) {
+				predicates.add(root.get("author").in(filter.authors()));
+			}
+			if (filter.minRating() != null) {
+				predicates.add(cb.greaterThanOrEqualTo(root.get("avgRating"), filter.minRating()));
+			}
+			if (filter.yearFrom() != null) {
+				predicates.add(cb.greaterThanOrEqualTo(root.get("publishedYear"), filter.yearFrom()));
+			}
+			if (filter.yearTo() != null) {
+				predicates.add(cb.lessThanOrEqualTo(root.get("publishedYear"), filter.yearTo()));
+			}
+			if (q != null && !q.isBlank()) {
+				String pattern = "%" + escapeLike(q.strip()) + "%";
+				predicates.add(cb.or(cb.like(root.get("title"), pattern, '\\'), cb.like(root.get("author"), pattern, '\\'),
+						cb.like(root.get("isbn"), pattern, '\\')));
+			}
+			if (genreIds != null) {
+				if (genreIds.isEmpty()) {
+					return cb.disjunction(); // unknown genre: nothing matches
+				}
+				// subquery instead of a join, so a book in two matching genres is not returned twice
+				Subquery<Long> inGenres = query.subquery(Long.class);
+				Root<Book> book = inGenres.from(Book.class);
+				Join<Book, Long> genre = book.join("genreIds");
+				inGenres.select(book.get("id")).where(genre.in(genreIds));
+				predicates.add(root.get("id").in(inGenres));
+			}
+			return cb.and(predicates.toArray(Predicate[]::new));
+		};
+	}
+
+	// user input must not act as LIKE wildcards: searching "100%" means the text "100%"
+	static String escapeLike(String value) {
+		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+	}
+
+}

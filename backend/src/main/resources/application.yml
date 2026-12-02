@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: library-backend
+  config:
+    # reads the root .env (KEY=VALUE) when running from backend/
+    import: optional:file:../.env[.properties]
+  datasource:
+    # MYSQL_HOST is "mysql" inside docker-compose.prod.yml
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT}/${MYSQL_DATABASE}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    hikari:
+      # MySQL defaults to REPEATABLE READ, where a transaction keeps reading the snapshot taken at its first plain
+      # SELECT. Our "lock the book row, then read" pattern needs reads after the lock to see the latest commit
+      # (otherwise a second desk returning the same loan reads it as still ACTIVE). READ COMMITTED gives that.
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # JWT claim "role": "MEMBER" becomes authority ROLE_MEMBER
+          authorities-claim-name: role
+          authority-prefix: ROLE_
+  data:
+    web:
+      pageable:
+        # a client asking for ?size=100000 still gets at most 50 rows
+        max-page-size: 50
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  servlet:
+    multipart:
+      # avatar pictures (AvatarStorage.MAX_BYTES); the request carries a little more than the file
+      max-file-size: 2MB
+      max-request-size: 3MB
+
+app:
+  uploads:
+    # relative to the working directory; a volume in docker-compose.prod.yml
+    dir: ${UPLOADS_DIR:uploads}
+  admin:
+    # optional: only used when no ADMIN exists yet (see AdminBootstrap)
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
