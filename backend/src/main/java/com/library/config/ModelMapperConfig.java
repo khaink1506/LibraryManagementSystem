@@ -34,7 +34,10 @@ public class ModelMapperConfig {
 	public ModelMapper modelMapper() {
 		ModelMapper mapper = new ModelMapper();
 		// STRICT: no guessing between similar names (e.g. never Subscription.planId -> SubscriptionResponse.plan.id)
-		mapper.getConfiguration().setMatchingStrategy(MatchingStrategies.STRICT);
+		mapper.getConfiguration()
+			.setMatchingStrategy(MatchingStrategies.STRICT)
+			// a null source property never overwrites a value already on the destination
+			.setSkipNullEnabled(true);
 
 		mapper.createTypeMap(Genre.class, GenreResponse.class);
 
