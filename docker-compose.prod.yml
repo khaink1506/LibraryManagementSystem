@@ -23,6 +23,7 @@ services:
     build: ./backend
     env_file: .env
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
     volumes:

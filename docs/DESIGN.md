@@ -1498,13 +1498,14 @@ Giải thích các quan hệ include và extend:
 | Backend | Java 17, Spring Boot 4.0.9, Spring Security, Spring Data JPA, Bean Validation, Maven |
 | CSDL | MySQL 8.4 trong Docker; schema do Flyway quản lý (V1 → V23), Hibernate `ddl-auto=validate`; mức cô lập `READ COMMITTED`; giờ lưu UTC |
 | Frontend | React 19 + Vite, Redux Toolkit, React Router, Axios, MUI, Tailwind CSS, lucide-react, motion, recharts |
-| Xác thực | Access token JWT (HS256, 15 phút) giữ trong bộ nhớ trình duyệt; refresh token ngẫu nhiên (7 ngày, DB lưu SHA-256) trong cookie HttpOnly, xoay vòng và phát hiện dùng lại; Spring OAuth2 Resource Server |
+| Xác thực | Access token JWT (HS256, 15 phút) giữ trong bộ nhớ trình duyệt; refresh token ngẫu nhiên (7 ngày, DB lưu SHA-256) trong cookie HttpOnly, xoay vòng và phát hiện dùng lại; jjwt + `JwtAuthenticationFilter` |
 | Vai trò | `ADMIN > LIBRARIAN > MEMBER` (RoleHierarchy); phân quyền theo URL: `/api/me/**`, `/api/desk/**`, `/api/admin/**` |
 | Admin đầu tiên | Tạo lúc khởi động từ `ADMIN_EMAIL`/`ADMIN_PASSWORD` nếu DB chưa có admin |
 | Tồn kho | Đếm số bản theo đầu sách, không quản lý từng bản / mã vạch |
 | Thanh toán | Cổng giả lập (`MockGateway`): không có tiền thật, chỉ có Thành công/Thất bại; thu tại quầy ghi nhận thủ công |
 | Ngôn ngữ | Giao diện và thông báo lỗi tiếng Việt; mã nguồn và comment tiếng Anh |
-| Lỗi API | `ProblemDetail` (RFC 9457) kèm `code` (enum `ErrorCode`) và `errors[]` cho lỗi kiểm tra dữ liệu |
+| Response API | Mọi JSON bọc trong `ApiResponse<T>`: `{success, data}` khi thành công; `{success: false, code, message, errors[]}` khi lỗi (`code` = enum `ErrorCode`, `errors[]` cho lỗi kiểm tra dữ liệu). File CSV và ảnh trả thẳng |
+| Cấu trúc backend | Phân lớp trong `com.library`: `controller → service (interface) → service/impl → repository → entity`; DTO ở `dto/request`, `dto/response`; Entity → DTO bằng ModelMapper; `config`, `security`, `enums`, `exception`, `util`. Profile `dev` (mặc định) / `prod` |
 | Kiểm thử | Không có test tự động trong repo (đồ án môn học); kiểm tra bằng compile, script gọi API trên MySQL tạm và thử tay |
 
 ### B. Vòng đời trạng thái

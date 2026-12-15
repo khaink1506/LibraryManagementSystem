@@ -14,13 +14,9 @@ spring:
       # SELECT. Our "lock the book row, then read" pattern needs reads after the lock to see the latest commit
       # (otherwise a second desk returning the same loan reads it as still ACTIVE). READ COMMITTED gives that.
       transaction-isolation: TRANSACTION_READ_COMMITTED
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          # JWT claim "role": "MEMBER" becomes authority ROLE_MEMBER
-          authorities-claim-name: role
-          authority-prefix: ROLE_
+  profiles:
+    # dev when run locally; docker-compose.prod.yml sets prod
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   data:
     web:
       pageable:
@@ -52,3 +48,28 @@ app:
     secret: ${JWT_SECRET}
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+logging:
+  level:
+    com.library: DEBUG
+    # the SQL Hibernate sends, one line per statement
+    org.hibernate.SQL: DEBUG
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+logging:
+  level:
+    root: INFO
+    com.library: INFO

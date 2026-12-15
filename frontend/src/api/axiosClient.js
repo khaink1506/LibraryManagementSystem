@@ -12,11 +12,20 @@ export function attachStore(appStore, { onRefreshed, onExpired }) {
   handlers = { onRefreshed, onExpired }
 }
 
+// every JSON body is { success, data } or { success, code, message, errors }; callers only want data.
+// Downloads (Blob) and images have no "success" field and pass through untouched.
+const isEnvelope = (body) => body !== null && typeof body === 'object' && typeof body.success === 'boolean'
+
+function unwrap(response) {
+  if (isEnvelope(response.data)) response.data = response.data.data
+  return response
+}
+
 // one refresh at a time: the backend treats a reused refresh token as theft and ends every session
 export function refreshSession() {
   refreshing ??= axios
     .post('/api/auth/refresh')
-    .then((response) => response.data)
+    .then((response) => unwrap(response).data)
     .finally(() => {
       refreshing = null
     })
@@ -31,7 +40,7 @@ api.interceptors.request.use((config) => {
 
 // access token expired -> refresh once, then replay the original request
 api.interceptors.response.use(
-  (response) => response,
+  unwrap,
   async (error) => {
     const original = error.config
     const isAuthCall = original?.url?.startsWith('/auth/')
