@@ -1,10 +1,9 @@
-import { Archive, UserSearch } from 'lucide-react'
+import { UserSearch } from 'lucide-react'
 import { useState } from 'react'
 import { toApiError } from '../../../api/errors'
 import PageHeader from '../../../components/PageHeader'
 import { EmptyState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
-import HoldShelf from '../components/HoldShelf'
 import MemberPanel from '../components/MemberPanel'
 import MemberSearch from '../components/MemberSearch'
 
@@ -43,10 +42,6 @@ export default function DeskPage() {
             <CardTitle icon={UserSearch}>Bạn đọc</CardTitle>
             <MemberSearch selectedId={memberId} onSelect={setMemberId} />
           </section>
-          <section className="card p-5">
-            <CardTitle icon={Archive}>Kệ sách chờ nhận</CardTitle>
-            <HoldShelf refreshKey={refreshKey} run={run} onSelectMember={setMemberId} />
-          </section>
         </div>
         <section className="card p-5 sm:p-6" aria-live="polite">
           {memberId ? (
@@ -55,7 +50,7 @@ export default function DeskPage() {
             <EmptyState
               icon={UserSearch}
               title="Chưa chọn bạn đọc"
-              message="Tìm và chọn một bạn đọc để xem sách đang mượn, phiếu đặt và cho mượn sách."
+              message="Tìm và chọn một bạn đọc để xem sách đang mượn và cho mượn sách."
             />
           )}
         </section>

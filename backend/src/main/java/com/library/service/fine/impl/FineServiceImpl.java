@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -66,11 +67,35 @@ public class FineServiceImpl implements FineService {
 
 	/**
 	 * Called by LoanService inside the return transaction, so a late return and its fine are saved together. A loan
-	 * can only be returned once (@Version on Loan) and fines.loan_id is UNIQUE, so there is never a second fine.
+	 * can only be returned once (@Version on Loan) and fines.loan_id is UNIQUE, so there is never a second fine: the
+	 * row FineAccrualJob kept up to date is brought to the return day.
 	 */
 	@Transactional
 	@Override
 	public void chargeLateReturn(Loan loan) {
+		applyFine(loan);
+	}
+
+	@Transactional(readOnly = true)
+	@Override
+	public List<Long> overdueLoanIds() {
+		return loans.findOverdueIds(time.today());
+	}
+
+	@Transactional
+	@Override
+	public void accrue(Long loanId) {
+		Long bookId = loans.findBookIdById(loanId).orElseThrow();
+		// the lock returnLoan takes first: a return and this job never write the same fine at once
+		books.findByIdForUpdate(bookId);
+		Loan loan = loans.findById(loanId).orElseThrow();
+		if (loan.isOverdueOn(time.today())) {
+			applyFine(loan);
+		}
+	}
+
+	// the fine owed as of today: created on the first day something is owed, then raised each day until the return
+	private void applyFine(Loan loan) {
 		long overdueDays = ChronoUnit.DAYS.between(loan.getDueDate(), time.today());
 		if (overdueDays <= 0) {
 			return;
@@ -78,7 +103,11 @@ public class FineServiceImpl implements FineService {
 		LibraryPolicy policy = policyService.current();
 		long amount = FineCalculator.amount(overdueDays, policy.getFineGraceDays(), policy.getFinePerDayMinor(),
 				policy.getFineCapMinor());
-		if (amount > 0) {
+		Optional<Fine> existing = fines.findByLoanId(loan.getId());
+		if (existing.isPresent()) {
+			existing.get().accrue((int) overdueDays, policy.getFinePerDayMinor(), amount);
+		}
+		else if (amount > 0) {
 			fines.save(Fine.create(loan.getId(), loan.getUserId(), (int) overdueDays, policy.getFinePerDayMinor(), amount,
 					time.now()));
 		}

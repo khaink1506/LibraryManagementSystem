@@ -1,8 +1,9 @@
 package com.library.entity;
 
-import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import jakarta.persistence.CollectionTable;
@@ -13,6 +14,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -31,6 +33,7 @@ public class Book {
 	@Column(nullable = false)
 	private String title;
 
+	// display text of authorIds ("A, B"), read by search, lists and exports; written only from the author list
 	@Column(nullable = false)
 	private String author;
 
@@ -55,17 +58,7 @@ public class Book {
 	private int availableCopies;
 
 	@Column(nullable = false, updatable = false)
-	private int onHoldCopies;
-
-	@Column(nullable = false, updatable = false)
 	private boolean active;
-
-	// DB defaults on INSERT, then only BookRepository.refreshRating writes them
-	@Column(nullable = false, insertable = false, updatable = false, precision = 3, scale = 2)
-	private BigDecimal avgRating;
-
-	@Column(nullable = false, insertable = false, updatable = false)
-	private int reviewCount;
 
 	// only BookRepository.incrementLoanCount writes it; read through sorting (sort=loanCount,desc)
 	@Column(nullable = false, insertable = false, updatable = false)
@@ -76,6 +69,13 @@ public class Book {
 	@CollectionTable(name = "book_genres", joinColumns = @JoinColumn(name = "book_id"))
 	@Column(name = "genre_id")
 	private Set<Long> genreIds = new HashSet<>();
+
+	// same id-based link as genres, in the order the authors were entered
+	@ElementCollection
+	@CollectionTable(name = "book_authors", joinColumns = @JoinColumn(name = "book_id"))
+	@OrderColumn(name = "sort_order")
+	@Column(name = "author_id")
+	private List<Long> authorIds = new ArrayList<>();
 
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)
@@ -95,11 +95,14 @@ public class Book {
 		this.active = true;
 	}
 
-	public void updateDetails(String isbn, String title, String author, String publisher, Integer publishedYear,
+	/** @param authors in display order, without duplicates */
+	public void updateDetails(String isbn, String title, List<Author> authors, String publisher, Integer publishedYear,
 			String language, String description, String coverUrl, Set<Long> genreIds) {
 		this.isbn = isbn;
 		this.title = title;
-		this.author = author;
+		this.authorIds.clear();
+		authors.forEach(a -> this.authorIds.add(a.getId()));
+		this.author = String.join(", ", authors.stream().map(Author::getName).toList());
 		this.publisher = publisher;
 		this.publishedYear = publishedYear;
 		this.language = language;
@@ -153,33 +156,25 @@ public class Book {
 		return availableCopies;
 	}
 
-	public int getOnHoldCopies() {
-		return onHoldCopies;
-	}
-
 	/** Copies currently lent out: derived, never stored, so it cannot drift from the other counters. */
 	public int getBorrowedCopies() {
-		return totalCopies - availableCopies - onHoldCopies;
+		return totalCopies - availableCopies;
 	}
 
 	public boolean isActive() {
 		return active;
 	}
 
-	public BigDecimal getAvgRating() {
-		return avgRating;
-	}
-
 	public int getLoanCount() {
 		return loanCount;
 	}
 
-	public int getReviewCount() {
-		return reviewCount;
-	}
-
 	public Set<Long> getGenreIds() {
 		return genreIds;
+	}
+
+	public List<Long> getAuthorIds() {
+		return authorIds;
 	}
 
 	public Instant getCreatedAt() {

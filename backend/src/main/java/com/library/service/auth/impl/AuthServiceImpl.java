@@ -1,26 +1,37 @@
 package com.library.service.auth.impl;
 
+import static com.library.util.Hashes.sha256;
+
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.UUID;
 
 import com.library.config.JwtProperties;
 import com.library.dto.request.auth.ChangePasswordRequest;
 import com.library.dto.request.auth.LoginRequest;
+import com.library.dto.event.EmailMessage;
 import com.library.dto.request.auth.RegisterRequest;
+import com.library.dto.request.auth.ResetPasswordRequest;
 import com.library.dto.response.auth.AuthTokens;
 import com.library.dto.response.auth.LoginResponse;
 import com.library.dto.response.user.UserResponse;
+import com.library.entity.PasswordResetToken;
 import com.library.entity.RefreshToken;
 import com.library.entity.User;
 import com.library.enums.Role;
 import com.library.exception.BusinessException;
 import com.library.exception.ErrorCode;
+import com.library.repository.auth.PasswordResetTokenRepository;
 import com.library.repository.user.UserRepository;
 import com.library.security.JwtService;
 import com.library.service.auth.AuthService;
-import com.library.service.membership.MembershipService;
+import com.library.service.email.EmailService;
 import com.library.service.auth.RefreshTokenService;
 import org.modelmapper.ModelMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthServiceImpl implements AuthService {
 
+	private static final Duration RESET_EMAIL_INTERVAL = Duration.ofMinutes(1);
+
 	private final ModelMapper modelMapper;
 
 	private final UserRepository users;
@@ -36,24 +49,33 @@ public class AuthServiceImpl implements AuthService {
 	private final JwtService jwtService;
 	private final JwtProperties jwtProperties;
 	private final RefreshTokenService refreshTokens;
-	private final MembershipService membershipService;
 
-	// hash of a random value nobody knows: compared against when the email is unknown or has no password
+	// hash of a random value nobody knows: compared against when the email is unknown
 	private final String dummyHash;
 
+	private final PasswordResetTokenRepository resetTokens;
+	private final EmailService emailService;
+	private final Duration resetTokenTtl;
+	private final String frontendUrl;
+	private final SecureRandom random = new SecureRandom();
+
 	public AuthServiceImpl(UserRepository users, PasswordEncoder passwordEncoder, JwtService jwtService,
-			JwtProperties jwtProperties, RefreshTokenService refreshTokens, MembershipService membershipService, ModelMapper modelMapper) {
+			JwtProperties jwtProperties, RefreshTokenService refreshTokens, ModelMapper modelMapper,
+			PasswordResetTokenRepository resetTokens, EmailService emailService,
+			@Value("${app.password-reset.ttl}") Duration resetTokenTtl, @Value("${app.frontend-url}") String frontendUrl) {
+		this.resetTokens = resetTokens;
+		this.emailService = emailService;
+		this.resetTokenTtl = resetTokenTtl;
+		this.frontendUrl = frontendUrl;
 		this.modelMapper = modelMapper;
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtService = jwtService;
 		this.jwtProperties = jwtProperties;
 		this.refreshTokens = refreshTokens;
-		this.membershipService = membershipService;
 		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
 
-	// one transaction: the account and its FREE subscription are created together or not at all
 	@Transactional
 	@Override
 	public UserResponse register(RegisterRequest request) {
@@ -62,7 +84,6 @@ public class AuthServiceImpl implements AuthService {
 		user.setPhone(request.getPhone());
 		try {
 			User saved = users.saveAndFlush(user);
-			membershipService.assignDefaultPlan(saved.getId());
 			return modelMapper.map(saved, UserResponse.class);
 		}
 		catch (DataIntegrityViolationException ex) {
@@ -80,7 +101,7 @@ public class AuthServiceImpl implements AuthService {
 		}
 		User user = users.findByEmail(request.getEmail()).orElse(null);
 		// always run BCrypt, even for unknown emails, so response time does not reveal which emails exist
-		String hash = user != null && user.getPasswordHash() != null ? user.getPasswordHash() : dummyHash;
+		String hash = user != null ? user.getPasswordHash() : dummyHash;
 		boolean passwordMatches = passwordEncoder.matches(request.getPassword(), hash);
 		// one error for every failure reason: callers cannot probe which emails are registered or disabled
 		if (user == null || !passwordMatches || !user.isEnabled()) {
@@ -106,9 +127,6 @@ public class AuthServiceImpl implements AuthService {
 	@Override
 	public AuthTokens changePassword(Long userId, ChangePasswordRequest request, String rawRefreshToken) {
 		User user = users.findByIdForUpdate(userId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-		if (user.getPasswordHash() == null) {
-			throw new BusinessException(ErrorCode.NO_PASSWORD_SET);
-		}
 		// longer input can never match a BCrypt hash, and BCrypt would throw on it
 		boolean tooLong = request.getCurrentPassword().getBytes(StandardCharsets.UTF_8).length > 72;
 		if (tooLong || !passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
@@ -124,6 +142,57 @@ public class AuthServiceImpl implements AuthService {
 	@Override
 	public void logout(String rawRefreshToken) {
 		refreshTokens.revoke(rawRefreshToken);
+	}
+
+	/**
+	 * Unknown, disabled and throttled emails get the same silent outcome as a sent link, so the endpoint cannot be used
+	 * to find out which emails are registered. Asking again within a minute sends nothing (protects the inbox).
+	 */
+	@Transactional
+	@Override
+	public void requestPasswordReset(String email) {
+		User user = users.findByEmail(email).filter(User::isEnabled).orElse(null);
+		Instant now = Instant.now();
+		if (user == null || resetTokens.existsByUserIdAndCreatedAtAfter(user.getId(), now.minus(RESET_EMAIL_INTERVAL))) {
+			return;
+		}
+		// only the newest link works
+		resetTokens.invalidateAll(user.getId(), now);
+		byte[] bytes = new byte[32];
+		random.nextBytes(bytes);
+		String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+		resetTokens.save(new PasswordResetToken(user.getId(), sha256(raw), now.plus(resetTokenTtl), now));
+		// queued after the commit (EmailService), through the same RabbitMQ queue as the loan reminders
+		emailService.send(new EmailMessage(user.getEmail(), "Đặt lại mật khẩu", """
+				Chào %s,
+
+				Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu cho tài khoản thư viện của bạn.
+				Mở link sau để đặt mật khẩu mới. Link dùng được một lần và hết hạn sau %d phút:
+
+				%s/reset-password?token=%s
+
+				Nếu bạn không yêu cầu, hãy bỏ qua email này: mật khẩu của bạn không thay đổi.
+
+				Thư viện""".formatted(user.getFullName(), resetTokenTtl.toMinutes(), frontendUrl, raw)));
+	}
+
+	@Transactional
+	@Override
+	public void resetPassword(ResetPasswordRequest request) {
+		Instant now = Instant.now();
+		PasswordResetToken token = resetTokens.findByTokenHash(sha256(request.getToken()))
+			.orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_TOKEN));
+		// used, expired, or another request with the same link got here first
+		if (resetTokens.use(token.getId(), now) == 0) {
+			throw new BusinessException(ErrorCode.INVALID_RESET_TOKEN);
+		}
+		User user = users.findByIdForUpdate(token.getUserId())
+			.filter(User::isEnabled)
+			.orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_TOKEN));
+		user.changePassword(passwordEncoder.encode(request.getNewPassword()));
+		resetTokens.invalidateAll(user.getId(), now);
+		// whoever knew the old password is signed out everywhere
+		refreshTokens.revokeAll(user.getId());
 	}
 
 	private AuthTokens issueTokens(User user, boolean persistent) {

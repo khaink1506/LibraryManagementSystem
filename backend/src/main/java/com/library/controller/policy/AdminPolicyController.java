@@ -25,12 +25,12 @@ public class AdminPolicyController {
 
 	@GetMapping
 	ApiResponse<PolicyResponse> get() {
-		return ApiResponse.ok(policyService.get());
+		return ApiResponse.success(policyService.get());
 	}
 
 	@PutMapping
 	ApiResponse<PolicyResponse> update(@Valid @RequestBody PolicyRequest request, @AuthenticationPrincipal Long adminId) {
-		return ApiResponse.ok(policyService.update(request, adminId));
+		return ApiResponse.success(policyService.update(request, adminId));
 	}
 
 }

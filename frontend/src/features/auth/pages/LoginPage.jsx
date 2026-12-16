@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link, Navigate, useLocation } from 'react-router'
 import { login } from '../authSlice'
-import { AuthHeading, EMAIL_PATTERN, GoogleButton, OrDivider, SubmitButton } from '../components/AuthParts'
+import { AuthHeading, EMAIL_PATTERN, SubmitButton } from '../components/AuthParts'
 import PasswordField from '../components/PasswordField'
 
 function validate({ email, password }) {
@@ -87,9 +87,6 @@ export default function LoginPage() {
         </div>
         <SubmitButton submitting={submitting}>{submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}</SubmitButton>
       </form>
-
-      <OrDivider />
-      <GoogleButton />
 
       <p className="mt-8 text-center text-sm text-muted">
         Chưa có tài khoản?{' '}

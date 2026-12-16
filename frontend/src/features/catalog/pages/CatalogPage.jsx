@@ -6,7 +6,6 @@ import TextField from '@mui/material/TextField'
 import { ChevronRight, LayoutGrid, List, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useCallback, useState } from 'react'
-import { useSelector } from 'react-redux'
 import { Link, useSearchParams } from 'react-router'
 import { bookApi } from '../../../api/bookApi'
 import { genreApi } from '../../../api/genreApi'
@@ -15,9 +14,7 @@ import SearchField from '../../../components/SearchField'
 import Segmented from '../../../components/Segmented'
 import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import { listVariants } from '../../../lib/motion'
-import { hasRole } from '../../auth/roles'
-import { loadReader, noReader } from '../../reservations/readerStatus'
-import { AVAILABILITY, DEFAULT_SORT, RATINGS, SORTS, countFilters, draftFromParams, paramsWithDraft, searchParamsFor } from '../catalogFilters'
+import { AVAILABILITY, DEFAULT_SORT, SORTS, countFilters, draftFromParams, paramsWithDraft, searchParamsFor } from '../catalogFilters'
 import BookCard, { BookGridSkeleton } from '../components/BookCard'
 import BookListItem from '../components/BookListItem'
 import FilterPanel from '../components/filters/FilterPanel'
@@ -77,8 +74,6 @@ export default function CatalogPage() {
   // the URL holds the applied filters, the search text, sort and page
   const [params, setParams] = useSearchParams()
   const query = params.toString()
-  const user = useSelector((state) => state.auth.user)
-  const isReader = hasRole(user, 'MEMBER')
 
   const [view, setView] = useState(readView)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -92,8 +87,6 @@ export default function CatalogPage() {
   const books = useApiData(loadBooks)
   const genres = useApiData(genreApi.tree)
   const yearRange = useApiData(bookApi.yearRange)
-  // the borrow buttons only exist in list view
-  const reader = useApiData(isReader && view === 'list' ? loadReader : noReader)
 
   function changeView(next) {
     setView(next)
@@ -116,7 +109,7 @@ export default function CatalogPage() {
     setSheetOpen(false)
   }
 
-  const empty = { genreIds: [], authors: [], availability: '', minRating: '', yearFrom: null, yearTo: null }
+  const empty = { genreIds: [], authors: [], availability: '', yearFrom: null, yearTo: null }
   function clearAll() {
     setSearchText('')
     const next = paramsWithDraft(params, empty)
@@ -153,9 +146,6 @@ export default function CatalogPage() {
     })),
     ...(applied.availability
       ? [{ key: 'av', label: AVAILABILITY.find((o) => o.value === applied.availability)?.label, remove: () => apply({ ...applied, availability: '' }) }]
-      : []),
-    ...(applied.minRating
-      ? [{ key: 'r', label: RATINGS.find((o) => o.value === applied.minRating)?.label, remove: () => apply({ ...applied, minRating: '' }) }]
       : []),
     ...(applied.yearFrom != null || applied.yearTo != null
       ? [
@@ -304,15 +294,7 @@ export default function CatalogPage() {
                   view === 'grid' ? (
                     <BookCard key={book.id} book={book} />
                   ) : (
-                    <BookListItem
-                      key={book.id}
-                      book={book}
-                      reader={isReader ? reader.data : undefined}
-                      onBorrowed={() => {
-                        reader.reload()
-                        books.reload()
-                      }}
-                    />
+                    <BookListItem key={book.id} book={book} />
                   ),
                 )}
               </motion.ul>

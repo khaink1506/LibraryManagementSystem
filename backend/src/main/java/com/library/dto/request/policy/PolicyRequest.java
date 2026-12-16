@@ -15,11 +15,6 @@ import jakarta.validation.constraints.NotNull;
 @AllArgsConstructor
 public class PolicyRequest {
 
-	@NotNull(message = "Số ngày giữ sách không được để trống")
-	@Min(value = 1, message = "Ít nhất 1 ngày")
-	@Max(value = 30, message = "Tối đa 30 ngày")
-	private Integer holdPeriodDays;
-
 	@NotNull(message = "Tiền phạt mỗi ngày không được để trống")
 	@Min(value = 0, message = "Không được âm")
 	private Long finePerDayMinor;

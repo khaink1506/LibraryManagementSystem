@@ -1,13 +1,9 @@
 package com.library.service.loan.impl;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -15,7 +11,6 @@ import java.util.stream.Collectors;
 import com.library.dto.response.loan.DeskLoanRow;
 import com.library.dto.response.loan.LoanResponse;
 import com.library.dto.response.common.PageResponse;
-import com.library.dto.response.membership.PlanResponse;
 import com.library.dto.response.user.UserResponse;
 import com.library.entity.Book;
 import com.library.entity.BookInventoryEvent;
@@ -24,7 +19,6 @@ import com.library.entity.User;
 import com.library.enums.InventoryReason;
 import com.library.enums.LoanStatus;
 import com.library.enums.LoanTab;
-import com.library.enums.ReservationStatus;
 import com.library.enums.ReturnCondition;
 import com.library.exception.BusinessException;
 import com.library.exception.ErrorCode;
@@ -32,12 +26,10 @@ import com.library.repository.book.BookInventoryEventRepository;
 import com.library.repository.book.BookRepository;
 import com.library.repository.loan.LoanRepository;
 import com.library.repository.loan.LoanSpecifications;
-import com.library.repository.loan.ReservationRepository;
 import com.library.repository.user.UserRepository;
 import com.library.service.fine.FineService;
 import com.library.service.loan.LoanService;
-import com.library.service.membership.MembershipService;
-import com.library.service.loan.ReservationService;
+import com.library.config.LoanProperties;
 import com.library.util.LibraryTime;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.Page;
@@ -46,8 +38,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Lending at the desk, returns and renewals. Same locking discipline as ReservationService: user row before book
- * row, and the loan is read only after its book row is locked.
+ * Lending at the desk, returns and renewals. Locking discipline: user row before book row, and the loan is read
+ * only after its book row is locked.
  */
 @Service
 public class LoanServiceImpl implements LoanService {
@@ -57,17 +49,14 @@ public class LoanServiceImpl implements LoanService {
 	private final LoanRepository loans;
 	private final BookRepository books;
 	private final UserRepository users;
-	private final ReservationService reservationService;
-	private final ReservationRepository reservations;
-	private final MembershipService membershipService;
+	private final LoanProperties limits;
 	private final BorrowingRules borrowingRules;
 	private final LibraryTime time;
 	private final FineService fineService;
 	private final BookInventoryEventRepository inventoryEvents;
 
 	public LoanServiceImpl(LoanRepository loans, BookRepository books, UserRepository users,
-			ReservationService reservationService, ReservationRepository reservations,
-			MembershipService membershipService, BorrowingRules borrowingRules, LibraryTime time,
+			LoanProperties limits, BorrowingRules borrowingRules, LibraryTime time,
 			FineService fineService, BookInventoryEventRepository inventoryEvents, ModelMapper modelMapper) {
 		this.modelMapper = modelMapper;
 		this.fineService = fineService;
@@ -75,16 +64,13 @@ public class LoanServiceImpl implements LoanService {
 		this.loans = loans;
 		this.books = books;
 		this.users = users;
-		this.reservationService = reservationService;
-		this.reservations = reservations;
-		this.membershipService = membershipService;
+		this.limits = limits;
 		this.borrowingRules = borrowingRules;
 		this.time = time;
 	}
 
 	/**
-	 * The librarian hands a copy to the reader: their held copy if they have one, otherwise a copy from the shelf.
-	 * Copies held for other readers are never lent.
+	 * The librarian hands a copy from the shelf to the reader.
 	 */
 	@Transactional
 	@Override
@@ -96,25 +82,19 @@ public class LoanServiceImpl implements LoanService {
 		Book book = books.findByIdForUpdate(bookId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 		borrowingRules.assertNotBorrowing(userId, bookId);
 		borrowingRules.assertInGoodStanding(userId);
-		PlanResponse plan = membershipService.currentPlan(userId);
-		borrowingRules.assertLoanSlotFree(userId, plan);
+		borrowingRules.assertLoanSlotFree(userId);
 
-		Optional<Long> hold = reservationService.claimReadyHold(userId, bookId);
-		if (hold.isPresent()) {
-			books.lendHeldCopy(bookId);
-		}
-		else if (books.lendShelfCopy(bookId) == 0) {
+		if (books.lendShelfCopy(bookId) == 0) {
 			throw new BusinessException(book.isActive() ? ErrorCode.NO_COPIES_AVAILABLE : ErrorCode.BOOK_NOT_AVAILABLE);
 		}
 		books.incrementLoanCount(bookId);
-		LocalDate dueDate = time.today().plusDays(plan.getLoanPeriodDays());
-		Loan loan = loans.save(Loan.issue(userId, bookId, hold.orElse(null), librarianId, time.now(), dueDate));
+		LocalDate dueDate = time.today().plusDays(limits.getPeriodDays());
+		Loan loan = loans.save(Loan.issue(userId, bookId, librarianId, time.now(), dueDate));
 		return toResponse(loan);
 	}
 
 	/**
-	 * The returned copy goes to the next reader in the queue, or back on the shelf; a LOST copy is written off the
-	 * stock instead. A late return is fined whatever the condition.
+	 * The returned copy goes back on the shelf; a LOST copy is written off the stock instead. A late return is fined whatever the condition.
 	 *
 	 * @param condition null means GOOD
 	 */
@@ -139,7 +119,7 @@ public class LoanServiceImpl implements LoanService {
 					InventoryReason.LOST, time.now()));
 		}
 		else {
-			reservationService.passReturnedCopyOn(bookId);
+			books.shelveReturnedCopy(bookId);
 		}
 		return toResponse(loan);
 	}
@@ -169,22 +149,6 @@ public class LoanServiceImpl implements LoanService {
 	/**
 	 * @param requesterId the member renewing online (must own the loan), or null when a librarian renews at the desk
 	 */
-	/** Admin "Nhắc trả": only overdue loans, at most once per 24 hours; the reader sees it in their notification bell. */
-	@Transactional
-	@Override
-	public LoanResponse remind(Long loanId) {
-		Loan loan = loans.findById(loanId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-		if (!loan.isOverdueOn(time.today())) {
-			throw new BusinessException(ErrorCode.REMINDER_NOT_OVERDUE);
-		}
-		Instant now = time.now();
-		if (loan.getLastRemindedAt() != null && loan.getLastRemindedAt().isAfter(now.minus(Duration.ofHours(24)))) {
-			throw new BusinessException(ErrorCode.REMINDED_RECENTLY);
-		}
-		loan.markReminded(now);
-		return toResponse(loan);
-	}
-
 	@Transactional
 	@Override
 	public LoanResponse renew(Long loanId, Long requesterId) {
@@ -192,7 +156,8 @@ public class LoanServiceImpl implements LoanService {
 		if (requesterId != null && !requesterId.equals(userId)) {
 			throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND); // other readers' loans look like missing ones
 		}
-		PlanResponse plan = membershipService.currentPlan(userId); // locks the user row first
+		// user row first, then the book row: the same lock order as checkout
+		users.findByIdForUpdate(userId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 		Long bookId = loans.findBookIdById(loanId).orElseThrow();
 		books.findByIdForUpdate(bookId);
 		Loan loan = loans.findById(loanId).orElseThrow();
@@ -203,14 +168,10 @@ public class LoanServiceImpl implements LoanService {
 		if (loan.isOverdueOn(time.today())) {
 			throw new BusinessException(ErrorCode.RENEWAL_OVERDUE);
 		}
-		if (loan.getRenewCount() >= plan.getMaxRenewals()) {
+		if (loan.getRenewCount() >= limits.getMaxRenewals()) {
 			throw new BusinessException(ErrorCode.RENEWAL_LIMIT_REACHED);
 		}
-		// fairness: someone is waiting for this book, so it has to come back on time
-		if (reservations.existsByBookIdAndStatus(bookId, ReservationStatus.WAITING)) {
-			throw new BusinessException(ErrorCode.RENEWAL_BLOCKED_BY_QUEUE);
-		}
-		loan.renew(plan.getLoanPeriodDays());
+		loan.renew(limits.getPeriodDays());
 		return toResponse(loan);
 	}
 
@@ -229,29 +190,26 @@ public class LoanServiceImpl implements LoanService {
 		return active.stream().map(responses::get).toList();
 	}
 
-	// two queries for the whole list: the books, and which of them have readers waiting
+	// one query for the books of the whole list
 	private Map<Loan, LoanResponse> toResponses(List<Loan> list) {
 		Set<Long> bookIds = list.stream().map(Loan::getBookId).collect(Collectors.toSet());
 		Map<Long, Book> byId = books.findAllById(bookIds).stream().collect(Collectors.toMap(Book::getId, Function.identity()));
-		Set<Long> queued = bookIds.isEmpty() ? Set.of()
-				: new HashSet<>(reservations.findBookIdsWithStatus(bookIds, ReservationStatus.WAITING));
 		Map<Loan, LoanResponse> responses = new HashMap<>();
 		for (Loan loan : list) {
-			responses.put(loan, toResponse(loan, byId.get(loan.getBookId()), queued.contains(loan.getBookId())));
+			responses.put(loan, toResponse(loan, byId.get(loan.getBookId())));
 		}
 		return responses;
 	}
 
 	private LoanResponse toResponse(Loan loan) {
-		return toResponse(loan, books.findById(loan.getBookId()).orElse(null),
-				reservations.existsByBookIdAndStatus(loan.getBookId(), ReservationStatus.WAITING));
+		return toResponse(loan, books.findById(loan.getBookId()).orElse(null));
 	}
 
-	private LoanResponse toResponse(Loan loan, Book book, boolean queued) {
+	private LoanResponse toResponse(Loan loan, Book book) {
 		return new LoanResponse(loan.getId(), loan.getUserId(), loan.getBookId(), book == null ? null : book.getTitle(),
 				book == null ? null : book.getAuthor(), book == null ? null : book.getCoverUrl(), loan.getBorrowedAt(),
 				loan.getDueDate(), loan.getReturnedAt(), loan.getRenewCount(), loan.getStatus(), loan.isOverdueOn(time.today()),
-				queued, loan.getLastRemindedAt(), loan.getReturnCondition());
+				loan.getReturnCondition());
 	}
 
 }

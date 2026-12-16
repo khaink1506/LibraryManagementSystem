@@ -8,7 +8,7 @@ import { toApiError } from '../../../api/errors'
 import { policyApi } from '../../../api/policyApi'
 import { useApiData } from '../../../api/useApiData'
 import { toast } from '../../../lib/toast'
-import { formatMoney } from '../../membership/format'
+import { formatMoney } from '../../../lib/format'
 
 const FIELDS = [
   { name: 'finePerDayMinor', label: 'Tiền phạt mỗi ngày trễ', unit: 'đ' },

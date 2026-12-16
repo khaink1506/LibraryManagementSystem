@@ -27,13 +27,14 @@ public class Fine {
 	@Column(nullable = false, updatable = false)
 	private Long userId;
 
-	@Column(nullable = false, updatable = false)
+	// these three grow each day while the book is still out (accrue)
+	@Column(nullable = false)
 	private int overdueDays;
 
-	@Column(nullable = false, updatable = false)
+	@Column(nullable = false)
 	private long ratePerDayMinor;
 
-	@Column(nullable = false, updatable = false)
+	@Column(nullable = false)
 	private long amountMinor;
 
 	@Column(nullable = false)
@@ -70,6 +71,25 @@ public class Fine {
 		fine.status = FineStatus.UNPAID;
 		fine.createdAt = now;
 		return fine;
+	}
+
+	/**
+	 * Brings a fine of a loan still out up to what is owed as of today (FineAccrualJob, then the return itself). Never
+	 * lowers it, so running twice on the same day changes nothing; a waived fine stays as the admin left it.
+	 */
+	public void accrue(int overdueDays, long ratePerDayMinor, long amountMinor) {
+		if (status == FineStatus.WAIVED) {
+			return;
+		}
+		this.overdueDays = Math.max(this.overdueDays, overdueDays);
+		if (amountMinor > this.amountMinor) {
+			this.ratePerDayMinor = ratePerDayMinor;
+			this.amountMinor = amountMinor;
+			if (status == FineStatus.PAID) {
+				// paid in full earlier, and another late day has been added since
+				this.status = FineStatus.UNPAID;
+			}
+		}
 	}
 
 	public void waive(Long adminId, String reason, Instant now) {

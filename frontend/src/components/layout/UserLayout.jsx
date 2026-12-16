@@ -1,11 +1,10 @@
 import Drawer from '@mui/material/Drawer'
-import { Heart, LayoutDashboard, LogIn, Menu, Search, User, X } from 'lucide-react'
+import { LayoutDashboard, LogIn, Menu, Search, User, X } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useEffect, useState } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { useState } from 'react'
+import { useSelector } from 'react-redux'
 import { Link, NavLink } from 'react-router'
 import { hasRole } from '../../features/auth/roles'
-import { loadWishlist, wishlistCleared } from '../../features/wishlist/wishlistSlice'
 import Brand from './Brand'
 import CommandPalette, { SearchTrigger } from './CommandPalette'
 import Footer from './Footer'
@@ -18,16 +17,10 @@ import UserMenu from './UserMenu'
 
 export default function UserLayout() {
   const { user, status } = useSelector((state) => state.auth)
-  const dispatch = useDispatch()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   useCommandPaletteHotkey(setPaletteOpen)
   const isReader = hasRole(user, 'MEMBER')
-
-  // the heart buttons and the navbar badge all read the wishlist ids loaded here
-  useEffect(() => {
-    dispatch(isReader ? loadWishlist() : wishlistCleared())
-  }, [dispatch, isReader])
 
   const links = visibleLinks(TOP_LINKS, user)
 
@@ -78,7 +71,6 @@ export default function UserLayout() {
             <button type="button" className={`${ICON_BUTTON} md:hidden`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
               <Search size={19} aria-hidden="true" />
             </button>
-            {isReader && <WishlistLink />}
             {isReader && <NotificationBell />}
             <ThemeToggle />
             {status === 'ready' &&
@@ -114,30 +106,11 @@ export default function UserLayout() {
   )
 }
 
-// heart with the number of saved books; hidden on phones, where the bottom nav has "Yêu thích"
-function WishlistLink() {
-  const count = useSelector((state) => state.wishlist.ids?.length ?? 0)
-  return (
-    <Link
-      to="/me/wishlist"
-      className={`${ICON_BUTTON} relative max-md:hidden`}
-      aria-label={count > 0 ? `Yêu thích, ${count} cuốn` : 'Yêu thích'}
-    >
-      <Heart size={19} aria-hidden="true" />
-      {count > 0 && (
-        <span className="tabular absolute top-1.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-none font-bold text-white ring-2 ring-[var(--surface)]">
-          {count > 99 ? '99+' : count}
-        </span>
-      )}
-    </Link>
-  )
-}
-
 function BottomNav({ user }) {
-  // five slots at most: the catalog and plans stay reachable from the home page and the drawer
+  // five slots at most: the catalog stays reachable from the home page and the drawer
   const items = user
     ? [
-        ...visibleLinks(READER_LINKS, user).filter((l) => l.to !== '/plans' && l.to !== '/books'),
+        ...visibleLinks(READER_LINKS, user).filter((l) => l.to !== '/books'),
         { to: '/me', label: 'Tài khoản', icon: User, end: true },
       ]
     : [...visibleLinks(READER_LINKS, user), { to: '/login', label: 'Đăng nhập', icon: LogIn }]
@@ -169,7 +142,7 @@ function MobileDrawer({ user, open, onClose }) {
   const staffTo = staffHome(user)
   const groups = [
     { title: 'Khám phá', links: visibleLinks(READER_LINKS, user) },
-    { title: 'Tài khoản', links: visibleLinks(ACCOUNT_LINKS, user).filter((l) => l.to !== '/plans') },
+    { title: 'Tài khoản', links: visibleLinks(ACCOUNT_LINKS, user) },
   ]
   if (staffTo) groups.push({ title: 'Nhân viên', links: [{ to: staffTo, label: 'Khu làm việc', icon: LayoutDashboard }] })
 

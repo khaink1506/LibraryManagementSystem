@@ -21,7 +21,7 @@ public class GenreController {
 
 	@GetMapping("/tree")
 	ApiResponse<List<GenreTreeNode>> tree() {
-		return ApiResponse.ok(genreService.tree(false));
+		return ApiResponse.success(genreService.tree(false));
 	}
 
 }

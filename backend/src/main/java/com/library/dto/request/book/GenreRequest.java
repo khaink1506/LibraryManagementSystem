@@ -1,6 +1,5 @@
 package com.library.dto.request.book;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
@@ -16,7 +15,6 @@ import jakarta.validation.constraints.Size;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class GenreRequest {
 
 	@NotBlank(message = "Tên thể loại không được để trống")
@@ -35,7 +33,7 @@ public class GenreRequest {
 	@Pattern(regexp = "#[0-9A-Fa-f]{6}", message = "Màu phải có dạng #RRGGBB")
 	private String color;
 
-	private Boolean active;
+	private Boolean active = true; // default for an absent field: the setter is not called then
 
 	public void setName(String name) {
 		name = name == null ? null : name.strip();

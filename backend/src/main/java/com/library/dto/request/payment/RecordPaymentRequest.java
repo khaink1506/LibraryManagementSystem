@@ -1,6 +1,5 @@
 package com.library.dto.request.payment;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
@@ -15,7 +14,6 @@ import jakarta.validation.constraints.Size;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class RecordPaymentRequest {
 
 	@NotNull(message = "Nhập số tiền")

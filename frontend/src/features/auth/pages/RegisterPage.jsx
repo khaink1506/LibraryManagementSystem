@@ -9,7 +9,7 @@ import { Link, Navigate } from 'react-router'
 import { authApi } from '../../../api/authApi'
 import { toApiError } from '../../../api/errors'
 import { login } from '../authSlice'
-import { AuthHeading, EMAIL_PATTERN, GoogleButton, OrDivider, SubmitButton } from '../components/AuthParts'
+import { AuthHeading, EMAIL_PATTERN, SubmitButton } from '../components/AuthParts'
 import PasswordField from '../components/PasswordField'
 import PasswordStrength from '../components/PasswordStrength'
 
@@ -78,7 +78,7 @@ export default function RegisterPage() {
 
   return (
     <>
-      <AuthHeading title="Tạo tài khoản" subtitle="Miễn phí, bắt đầu ngay với gói thành viên cơ bản." />
+      <AuthHeading title="Tạo tài khoản" subtitle="Miễn phí, bắt đầu ngay." />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {error && Object.keys(error.fieldErrors).length === 0 && <Alert severity="error">{error.message}</Alert>}
@@ -114,9 +114,6 @@ export default function RegisterPage() {
 
         <SubmitButton submitting={submitting}>{submitting ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}</SubmitButton>
       </form>
-
-      <OrDivider />
-      <GoogleButton />
 
       <p className="mt-8 text-center text-sm text-muted">
         Đã có tài khoản?{' '}

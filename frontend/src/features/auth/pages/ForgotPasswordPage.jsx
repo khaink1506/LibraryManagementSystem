@@ -1,23 +1,39 @@
+import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import { ArrowLeft, MailCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { authApi } from '../../../api/authApi'
+import { toApiError } from '../../../api/errors'
 import { AuthHeading, EMAIL_PATTERN, SubmitButton } from '../components/AuthParts'
 
-// shortcut: the backend has no reset endpoint or mail sender, so this page only validates the email and shows
-// the success state with a "contact the librarian" note; call a real /auth/forgot-password once it exists
+// the backend answers the same way whether or not the email has an account, so the success state never says
+// which emails are registered; the email itself carries a link to /reset-password
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState(null)
+  const [error, setError] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
   const [sentTo, setSentTo] = useState(null)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const value = email.trim()
     if (!value) return setEmailError('Vui lòng nhập email')
     if (!EMAIL_PATTERN.test(value)) return setEmailError('Email không hợp lệ')
-    setSentTo(value)
+    setSubmitting(true)
+    setError(null)
+    try {
+      await authApi.forgotPassword(value)
+      setSentTo(value)
+    } catch (raw) {
+      const apiError = toApiError(raw)
+      if (apiError.fieldErrors.email) setEmailError(apiError.fieldErrors.email)
+      else setError(apiError.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const backToLogin = (
@@ -37,7 +53,7 @@ export default function ForgotPasswordPage() {
           Nếu <span className="font-semibold text-fg">{sentTo}</span> đã đăng ký, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.
         </p>
         <p className="mt-4 rounded-control bg-surface-2 px-4 py-3 text-left text-sm text-muted">
-          Thư viện chưa gửi email tự động. Nếu không nhận được thư, vui lòng liên hệ thủ thư tại quầy để được đặt lại mật khẩu.
+          Link chỉ dùng được một lần và hết hạn sau 15 phút. Không thấy thư? Hãy xem thư mục Spam, hoặc gửi lại sau 1 phút.
         </p>
         <Button variant="text" className="!mt-4" onClick={() => setSentTo(null)}>
           Dùng email khác
@@ -51,6 +67,7 @@ export default function ForgotPasswordPage() {
     <>
       <AuthHeading title="Quên mật khẩu?" subtitle="Nhập email bạn đã dùng để đăng ký, chúng tôi sẽ gửi link đặt lại mật khẩu." />
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+        {error && <Alert severity="error">{error}</Alert>}
         <TextField
           label="Email"
           type="email"
@@ -64,7 +81,7 @@ export default function ForgotPasswordPage() {
           error={Boolean(emailError)}
           helperText={emailError}
         />
-        <SubmitButton submitting={false}>Gửi link đặt lại</SubmitButton>
+        <SubmitButton submitting={submitting}>Gửi link đặt lại</SubmitButton>
       </form>
       {backToLogin}
     </>

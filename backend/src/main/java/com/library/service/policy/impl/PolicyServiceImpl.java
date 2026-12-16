@@ -27,15 +27,10 @@ public class PolicyServiceImpl implements PolicyService {
 	@Override
 	public PolicyResponse update(PolicyRequest request, Long adminId) {
 		LibraryPolicy policy = policy();
-		policy.update(request.getHoldPeriodDays(), request.getFinePerDayMinor(), request.getFineGraceDays(),
+		policy.update(request.getFinePerDayMinor(), request.getFineGraceDays(),
 				request.getFineCapMinor(), request.getBorrowBlockThresholdMinor(), adminId);
 		policies.flush(); // so updatedAt in the response is the stored value
 		return toResponse(policy);
-	}
-
-	@Override
-	public int holdPeriodDays() {
-		return policy().getHoldPeriodDays();
 	}
 
 	@Override
@@ -48,7 +43,7 @@ public class PolicyServiceImpl implements PolicyService {
 	}
 
 	private static PolicyResponse toResponse(LibraryPolicy policy) {
-		return new PolicyResponse(policy.getHoldPeriodDays(), policy.getFinePerDayMinor(), policy.getFineGraceDays(),
+		return new PolicyResponse(policy.getFinePerDayMinor(), policy.getFineGraceDays(),
 				policy.getFineCapMinor(), policy.getBorrowBlockThresholdMinor(), policy.getUpdatedAt());
 	}
 

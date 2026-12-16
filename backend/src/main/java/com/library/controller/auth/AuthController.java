@@ -4,6 +4,8 @@ import java.time.Duration;
 
 import com.library.config.JwtProperties;
 import com.library.dto.request.auth.ChangePasswordRequest;
+import com.library.dto.request.auth.ForgotPasswordRequest;
+import com.library.dto.request.auth.ResetPasswordRequest;
 import com.library.dto.request.auth.LoginRequest;
 import com.library.dto.request.auth.RegisterRequest;
 import com.library.dto.response.common.ApiResponse;
@@ -41,7 +43,7 @@ public class AuthController {
 	@PostMapping("/register")
 	@ResponseStatus(HttpStatus.CREATED)
 	ApiResponse<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-		return ApiResponse.ok(authService.register(request));
+		return ApiResponse.success(authService.register(request));
 	}
 
 	@PostMapping("/login")
@@ -61,17 +63,31 @@ public class AuthController {
 		return withRefreshCookie(authService.changePassword(userId, request, refreshToken));
 	}
 
+	// always 202 with the same message, whether or not the email has an account (no account enumeration)
+	@PostMapping("/forgot-password")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+		authService.requestPasswordReset(request.getEmail());
+		return ApiResponse.success(null, "Nếu email đã đăng ký, bạn sẽ nhận được link đặt lại mật khẩu trong vài phút");
+	}
+
+	@PostMapping("/reset-password")
+	ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+		authService.resetPassword(request);
+		return ApiResponse.success(null, "Đã đặt lại mật khẩu, vui lòng đăng nhập lại");
+	}
+
 	@PostMapping("/logout")
 	ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
 		authService.logout(refreshToken);
-		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString()).body(ApiResponse.ok());
+		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString()).body(ApiResponse.success());
 	}
 
 	private ResponseEntity<ApiResponse<LoginResponse>> withRefreshCookie(AuthTokens tokens) {
 		// a negative max-age leaves Max-Age out: the browser drops the cookie when it closes
 		Duration maxAge = tokens.isPersistent() ? jwtProperties.getRefreshTokenTtl() : Duration.ofSeconds(-1);
 		ResponseCookie cookie = refreshCookie(tokens.getRefreshToken(), maxAge);
-		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(ApiResponse.ok(tokens.getBody()));
+		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(ApiResponse.success(tokens.getBody()));
 	}
 
 	// HttpOnly: JS cannot read it (XSS). SameSite=Strict: never sent cross-site (CSRF). Path: only sent to auth endpoints.

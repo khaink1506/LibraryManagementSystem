@@ -1,6 +1,5 @@
 package com.library.controller.book;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 import com.library.dto.request.book.BookFilter;
@@ -36,32 +35,32 @@ public class BookController {
 	ApiResponse<PageResponse<BookSummaryResponse>> search(@RequestParam(required = false) String q,
 			@RequestParam(required = false) List<Long> genreId, @RequestParam(required = false) List<String> author,
 			@RequestParam(required = false) BookAvailability availability,
-			@RequestParam(required = false) BigDecimal minRating, @RequestParam(required = false) Integer yearFrom,
+			@RequestParam(required = false) Integer yearFrom,
 			@RequestParam(required = false) Integer yearTo, @PageableDefault(sort = "title") Pageable pageable) {
-		return ApiResponse.ok(bookService.search(new BookFilter(q, genreId, author, availability, minRating, yearFrom, yearTo, true), pageable));
+		return ApiResponse.success(bookService.search(new BookFilter(q, genreId, author, availability, yearFrom, yearTo, true), pageable));
 	}
 
 	// author picker of the catalog filters
 	@GetMapping("/authors")
 	ApiResponse<List<AuthorCount>> authors(@RequestParam(required = false) String q) {
-		return ApiResponse.ok(bookService.authors(q));
+		return ApiResponse.success(bookService.authors(q));
 	}
 
 	// bounds of the publication-year slider
 	@GetMapping("/year-range")
 	ApiResponse<YearRange> yearRange() {
-		return ApiResponse.ok(bookService.yearRange());
+		return ApiResponse.success(bookService.yearRange());
 	}
 
 	// "Popular this month" on the home page
 	@GetMapping("/popular")
 	ApiResponse<List<BookSummaryResponse>> popular(@RequestParam(defaultValue = "10") int limit) {
-		return ApiResponse.ok(bookService.popular(limit));
+		return ApiResponse.success(bookService.popular(limit));
 	}
 
 	@GetMapping("/{id}")
 	ApiResponse<BookResponse> get(@PathVariable Long id) {
-		return ApiResponse.ok(bookService.get(id, false));
+		return ApiResponse.success(bookService.get(id, false));
 	}
 
 }

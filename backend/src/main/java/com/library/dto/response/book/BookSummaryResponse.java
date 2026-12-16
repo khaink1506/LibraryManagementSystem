@@ -1,6 +1,5 @@
 package com.library.dto.response.book;
 
-import java.math.BigDecimal;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -21,8 +20,6 @@ public class BookSummaryResponse {
 	private int totalCopies;
 	private int availableCopies;
 	private boolean active;
-	private BigDecimal avgRating;
-	private int reviewCount;
 	private String blurb;
 
 }

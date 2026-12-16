@@ -1,6 +1,7 @@
 package com.library.service.fine;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 import com.library.dto.response.fine.FineDetail;
@@ -15,6 +16,12 @@ import org.springframework.data.domain.Pageable;
 public interface FineService {
 
 	void chargeLateReturn(Loan loan);
+
+	/** Ids of the loans FineAccrualJob brings up to date. */
+	List<Long> overdueLoanIds();
+
+	/** Brings this loan's fine up to today, in its own transaction; does nothing if it is no longer overdue. */
+	void accrue(Long loanId);
 
 	void assertBelowBlockThreshold(Long userId);
 

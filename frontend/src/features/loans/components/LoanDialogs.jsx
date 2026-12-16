@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { toApiError } from '../../../api/errors'
 import { loanApi } from '../../../api/loanApi'
 import { toast } from '../../../lib/toast'
-import { formatMoney } from '../../membership/format'
+import { formatMoney } from '../../../lib/format'
 import { addDays, formatDay } from '../format'
 
 function DateBox({ label, day, highlight }) {
@@ -21,10 +21,10 @@ function DateBox({ label, day, highlight }) {
   )
 }
 
-// shows the new due date (current due date + the plan's loan period, as the backend computes it) before renewing
-export function RenewDialog({ loan, plan, onClose, onRenewed }) {
+// shows the new due date (current due date + the loan period, as the backend computes it) before renewing
+export function RenewDialog({ loan, limits, onClose, onRenewed }) {
   const [submitting, setSubmitting] = useState(false)
-  const newDue = addDays(loan.dueDate, plan.loanPeriodDays)
+  const newDue = addDays(loan.dueDate, limits.periodDays)
 
   async function renew() {
     setSubmitting(true)
@@ -48,7 +48,7 @@ export function RenewDialog({ loan, plan, onClose, onRenewed }) {
           <DateBox label="Hạn mới" day={newDue} highlight />
         </div>
         <p className="text-muted">
-          Thêm {plan.loanPeriodDays} ngày theo gói {plan.name}. Đây là lần gia hạn thứ {loan.renewCount + 1}/{plan.maxRenewals}.
+          Thêm {limits.periodDays} ngày. Đây là lần gia hạn thứ {loan.renewCount + 1}/{limits.maxRenewals}.
         </p>
       </DialogContent>
       <DialogActions className="!px-6 !pb-5">

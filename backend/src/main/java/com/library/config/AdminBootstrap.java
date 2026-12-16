@@ -6,7 +6,6 @@ import java.util.Locale;
 import com.library.entity.User;
 import com.library.enums.Role;
 import com.library.repository.user.UserRepository;
-import com.library.service.membership.MembershipService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,15 +26,13 @@ public class AdminBootstrap implements ApplicationRunner {
 
 	private final UserRepository users;
 	private final PasswordEncoder passwordEncoder;
-	private final MembershipService membershipService;
 	private final String email;
 	private final String password;
 
-	public AdminBootstrap(UserRepository users, PasswordEncoder passwordEncoder, MembershipService membershipService,
+	public AdminBootstrap(UserRepository users, PasswordEncoder passwordEncoder,
 			@Value("${app.admin.email:}") String email, @Value("${app.admin.password:}") String password) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
-		this.membershipService = membershipService;
 		this.email = email.strip().toLowerCase(Locale.ROOT);
 		this.password = password;
 	}
@@ -60,7 +57,6 @@ public class AdminBootstrap implements ApplicationRunner {
 			log.info("Promoted existing user {} to ADMIN", email);
 		}, () -> {
 			User admin = users.save(new User(email, passwordEncoder.encode(password), "Administrator", Role.ADMIN));
-			membershipService.assignDefaultPlan(admin.getId());
 			log.info("Created initial ADMIN {}", email);
 		});
 	}

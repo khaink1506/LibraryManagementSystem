@@ -10,7 +10,7 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import TablePagination from '@mui/material/TablePagination'
 import TextField from '@mui/material/TextField'
-import { BookOpen, Boxes, Download, Eye, EyeOff, MoreVertical, PanelRightOpen, Pencil, Plus, X } from 'lucide-react'
+import { BookOpen, Boxes, Eye, EyeOff, MoreVertical, PanelRightOpen, Pencil, Plus, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { bookApi } from '../../../api/bookApi'
@@ -57,13 +57,8 @@ function StockCell({ book }) {
   )
 }
 
-// why a book cannot be hidden yet, from the counts the table already has (the server also checks the waiting queue)
-const hideBlocker = (book) =>
-  book.borrowedCopies > 0 || book.onHoldCopies > 0
-    ? [book.borrowedCopies > 0 && `${book.borrowedCopies} bản đang được mượn`, book.onHoldCopies > 0 && `${book.onHoldCopies} bản đang giữ cho bạn đọc`]
-        .filter(Boolean)
-        .join(', ')
-    : null
+// why a book cannot be hidden yet, from the counts the table already has
+const hideBlocker = (book) => (book.borrowedCopies > 0 ? `${book.borrowedCopies} bản đang được mượn` : null)
 
 // hides one or many books; blocked ones are listed and skipped, the rest are hidden one by one
 function HideDialog({ books, onClose, onDone }) {
@@ -91,7 +86,7 @@ function HideDialog({ books, onClose, onDone }) {
     <Dialog open onClose={running ? undefined : onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{books.length === 1 ? `Ẩn “${books[0].title}”?` : `Ẩn ${books.length} cuốn sách?`}</DialogTitle>
       <DialogContent className="flex flex-col gap-3 text-sm">
-        <p className="text-muted">Sách ẩn không còn trong kho sách của bạn đọc. Lịch sử mượn và đánh giá vẫn được giữ, và bạn có thể hiện lại bất cứ lúc nào.</p>
+        <p className="text-muted">Sách ẩn không còn trong kho sách của bạn đọc. Lịch sử mượn vẫn được giữ, và bạn có thể hiện lại bất cứ lúc nào.</p>
         {blocked.length > 0 && (
           <Alert severity="warning">
             <p className="font-semibold">{blocked.length === books.length ? 'Chưa ẩn được:' : `Bỏ qua ${blocked.length} cuốn chưa ẩn được:`}</p>
@@ -104,7 +99,6 @@ function HideDialog({ books, onClose, onDone }) {
             </ul>
           </Alert>
         )}
-        <p className="text-xs text-muted">Sách đang có bạn đọc xếp hàng chờ cũng không ẩn được; hệ thống sẽ báo lại nếu gặp.</p>
       </DialogContent>
       <DialogActions className="!px-6 !pb-5">
         <Button onClick={onClose} disabled={running}>
@@ -135,7 +129,6 @@ export default function AdminBooksPage() {
   const [menu, setMenu] = useState(null) // { anchor, row }
   const [detail, setDetail] = useState(null) // AdminBookRow
   const [hiding, setHiding] = useState(null) // AdminBookRow[]
-  const [exporting, setExporting] = useState(false)
   // { kind: 'create' } | { kind: 'edit', book } | { kind: 'inventory', book }; book is the full BookResponse
   const [dialog, setDialog] = useState(null)
 
@@ -188,21 +181,6 @@ export default function AdminBooksPage() {
     books.reload()
   }
 
-  async function exportCsv() {
-    setExporting(true)
-    try {
-      // the same filters as the table, without its paging: the file holds every matching book
-      const filters = apiParams(params)
-      delete filters.page
-      delete filters.size
-      await bookApi.exportCsv(filters)
-    } catch (apiError) {
-      failed(apiError)
-    } finally {
-      setExporting(false)
-    }
-  }
-
   const genreOptions = genres.data ? flattenGenres(genres.data) : []
   const rows = books.data?.content ?? []
   const selectedRows = rows.filter((row) => selected.has(row.id))
@@ -252,9 +230,6 @@ export default function AdminBooksPage() {
         description={books.data ? `${books.data.totalElements.toLocaleString('vi-VN')} cuốn khớp bộ lọc.` : 'Thêm, sửa, chỉnh tồn kho và ẩn/hiện sách.'}
         actions={
           <>
-            <Button variant="outlined" startIcon={exporting ? <CircularProgress size={16} /> : <Download size={17} />} disabled={exporting} onClick={exportCsv}>
-              Xuất CSV
-            </Button>
             <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setDialog({ kind: 'create' })}>
               Thêm sách
             </Button>

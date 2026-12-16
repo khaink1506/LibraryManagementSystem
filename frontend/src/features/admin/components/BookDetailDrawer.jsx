@@ -57,11 +57,10 @@ export default function BookDetailDrawer({ row, onClose }) {
           </div>
         </div>
 
-        <dl className="grid grid-cols-4 gap-2 text-center">
+        <dl className="grid grid-cols-3 gap-2 text-center">
           {[
             ['Tổng', row.totalCopies],
             ['Còn', row.availableCopies],
-            ['Đang giữ', row.onHoldCopies],
             ['Đang mượn', row.borrowedCopies],
           ].map(([label, value]) => (
             <div key={label} className="rounded-control border border-line p-2.5">
@@ -120,29 +119,6 @@ export default function BookDetailDrawer({ row, onClose }) {
                     </li>
                   ))}
                 </ul>
-              )}
-            </Section>
-
-            <Section title="Hàng đợi" count={activity.data.queue.length}>
-              {activity.data.queue.length === 0 ? (
-                <Empty>Không có ai đặt trước cuốn này.</Empty>
-              ) : (
-                <ol className="divide-y divide-line rounded-control border border-line">
-                  {activity.data.queue.map((q) => (
-                    <li key={q.reservationId} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                      <span className="tabular w-7 text-center text-xs font-bold text-muted">{q.position ? `#${q.position}` : '–'}</span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{q.userName}</span>
-                      {q.status === 'READY' ? (
-                        <span className="text-right text-xs">
-                          <StatusChip tone="green">Đang giữ</StatusChip>
-                          <span className="tabular mt-0.5 block text-muted">đến {formatDateTime(q.holdExpiresAt)}</span>
-                        </span>
-                      ) : (
-                        <span className="tabular text-xs text-muted">đặt {formatDateTime(q.queuedAt)}</span>
-                      )}
-                    </li>
-                  ))}
-                </ol>
               )}
             </Section>
           </>

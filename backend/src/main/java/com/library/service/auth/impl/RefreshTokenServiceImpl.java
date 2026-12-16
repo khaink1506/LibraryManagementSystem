@@ -1,12 +1,10 @@
 package com.library.service.auth.impl;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import static com.library.util.Hashes.sha256;
+
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 
 import com.library.config.JwtProperties;
 import com.library.entity.RefreshToken;
@@ -83,15 +81,6 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
 	private static BusinessException invalid() {
 		return new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
-	}
-
-	private static String sha256(String value) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is required by every JVM", ex);
-		}
 	}
 
 }

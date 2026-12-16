@@ -1,7 +1,7 @@
 import Button from '@mui/material/Button'
 import InputAdornment from '@mui/material/InputAdornment'
 import TextField from '@mui/material/TextField'
-import { Ban, CalendarClock, Coins, Save } from 'lucide-react'
+import { Ban, Coins, Save } from 'lucide-react'
 import { useState } from 'react'
 import { toApiError } from '../../../api/errors'
 import { policyApi } from '../../../api/policyApi'
@@ -11,13 +11,6 @@ import { ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
 
 const GROUPS = [
-  {
-    title: 'Giữ sách',
-    icon: CalendarClock,
-    fields: [
-      { name: 'holdPeriodDays', label: 'Số ngày giữ sách cho bạn đọc', unit: 'ngày', helper: 'Quá hạn này mà chưa đến nhận, sách chuyển cho người kế tiếp (1–30 ngày)' },
-    ],
-  },
   {
     title: 'Phạt trả trễ',
     icon: Coins,
@@ -31,7 +24,7 @@ const GROUPS = [
     title: 'Chặn mượn',
     icon: Ban,
     fields: [
-      { name: 'borrowBlockThresholdMinor', label: 'Ngưỡng chặn mượn', unit: 'đ', helper: 'Tổng phạt chưa xử lý vượt mức này thì không được mượn/đặt sách' },
+      { name: 'borrowBlockThresholdMinor', label: 'Ngưỡng chặn mượn', unit: 'đ', helper: 'Tổng phạt chưa xử lý vượt mức này thì không được mượn sách' },
     ],
   },
 ]
@@ -100,7 +93,7 @@ export default function AdminPolicyPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Cài đặt thư viện" description="Quy tắc giữ sách, phạt trả trễ và chặn mượn áp dụng cho mọi bạn đọc." />
+      <PageHeader title="Cài đặt thư viện" description="Quy tắc phạt trả trễ và chặn mượn áp dụng cho mọi bạn đọc." />
       {loading && (
         <div className="flex flex-col gap-5" aria-hidden="true">
           <div className="skeleton h-36" />

@@ -21,8 +21,8 @@ public class FineDetail {
 	private List<Payment> payments;
 
 	/**
-	 * @param amountMinor the part of the payment that went to this fine (one online payment can cover several)
-	 * @param recordedBy the admin who recorded a desk payment; null when the reader paid online
+	 * @param amountMinor the part of the payment that went to this fine
+	 * @param recordedBy the admin who recorded a desk payment; null on payments readers made online before that was removed
 	 */
 	@Getter
 	@Setter

@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 
 /**
  * @param avatarUrl null = no picture (the UI shows initials)
- * @param hasPassword false for accounts that only sign in with Google: they cannot change a password
  */
 @Getter
 @Setter
@@ -26,8 +25,6 @@ public class UserResponse {
 	private String phone;
 	private String address;
 	private String avatarUrl;
-	private boolean hasPassword;
 	private boolean notifyDueReminders;
-	private boolean notifyReservationReady;
 
 }

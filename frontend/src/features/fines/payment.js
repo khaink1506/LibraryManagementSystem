@@ -1,7 +1,11 @@
-export { METHOD_LABELS } from '../payments/methods'
-
-// smallest payment the backend accepts, unless less than that is owed (FinePaymentService.MIN_PAYMENT_MINOR)
-export const MIN_PAYMENT = 1000
+// CASH / TRANSFER: recorded at the desk; the others only appear on payments made online before that was removed
+export const METHOD_LABELS = {
+  CARD: 'Thẻ ngân hàng',
+  EWALLET: 'Ví điện tử',
+  BANK: 'Chuyển khoản ngân hàng',
+  CASH: 'Tiền mặt tại quầy',
+  TRANSFER: 'Chuyển khoản (thư viện xác nhận)',
+}
 
 export const remainingOf = (fine) => (fine.status === 'UNPAID' ? fine.amountMinor - fine.paidMinor : 0)
 

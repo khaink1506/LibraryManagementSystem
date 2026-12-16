@@ -13,7 +13,6 @@ import com.library.dto.response.book.YearRange;
 import com.library.enums.BookAvailability;
 import com.library.enums.BookStatusFilter;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 
 public interface BookService {
 
@@ -36,7 +35,6 @@ public interface BookService {
 	PageResponse<AdminBookRow> adminSearch(String q, List<Long> genreIds, BookAvailability availability, BookStatusFilter status,
 			Pageable pageable);
 
-	byte[] adminExportCsv(String q, List<Long> genreIds, BookAvailability availability, BookStatusFilter status, Sort sort);
 
 	void deactivate(Long id);
 

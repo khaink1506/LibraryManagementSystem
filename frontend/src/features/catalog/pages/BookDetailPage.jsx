@@ -1,22 +1,15 @@
 import Dialog from '@mui/material/Dialog'
-import Rating from '@mui/material/Rating'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import { ArrowLeft, ChevronRight, Maximize2, Share2, X } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useCallback, useRef, useState } from 'react'
-import { useSelector } from 'react-redux'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useCallback, useState } from 'react'
+import { Link, useParams } from 'react-router'
 import { bookApi } from '../../../api/bookApi'
 import { genreApi } from '../../../api/genreApi'
 import { useApiData } from '../../../api/useApiData'
 import { ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
-import { hasRole } from '../../auth/roles'
-import ReserveButton from '../../reservations/components/ReserveButton'
-import { loadReader, noReader } from '../../reservations/readerStatus'
-import ReviewSection from '../../reviews/components/ReviewSection'
-import WishlistButton from '../../wishlist/components/WishlistButton'
 import BookCover from '../components/BookCover'
 import BookRow from '../components/home/BookRow'
 import { genrePath } from '../genreOptions'
@@ -148,7 +141,7 @@ function AvailabilityBox({ book }) {
     <div className="rounded-control border border-[#d92d20]/25 bg-[#d92d20]/5 p-4 text-sm">
       <p className="font-semibold text-[#d92d20] dark:text-[#f97066]">Hết sách</p>
       <p className="mt-0.5 text-muted">
-        {book.waitingCount > 0 ? `${book.waitingCount} người đang chờ trong hàng đợi.` : 'Chưa có ai chờ, đặt trước để đứng đầu hàng đợi.'}
+        Tất cả các bản đang được mượn.
       </p>
     </div>
   )
@@ -202,23 +195,17 @@ function InfoGrid({ items, className = '' }) {
 
 export default function BookDetailPage() {
   const { id } = useParams()
-  const user = useSelector((state) => state.auth.user)
-  const isReader = hasRole(user, 'MEMBER')
-  // ?tab=reviews opens the reviews straight away (the "Viết đánh giá" link of the loan history)
-  const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState(() => (['description', 'details', 'reviews'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'description'))
-  const tabsRef = useRef(null)
+  const [tab, setTab] = useState('description')
 
   const load = useCallback(() => bookApi.get(id), [id])
   const { data: book, error, loading, reload } = useApiData(load)
-  const reader = useApiData(isReader ? loadReader : noReader)
   const genres = useApiData(genreApi.tree)
   // similar = same genre as the book's first genre; the book itself is filtered out below
   const genreId = book?.genres[0]?.id
   const loadSimilar = useCallback(() => (genreId ? bookApi.search({ genreId, size: 13 }) : noBooks()), [genreId])
   const similar = useApiData(loadSimilar)
 
-  // a reload after a review keeps the page on screen instead of flashing the skeleton
+  // a reload keeps the page on screen instead of flashing the skeleton
   if (loading && !book) {
     return (
       <div>
@@ -245,21 +232,9 @@ export default function BookDetailPage() {
   const copies = [
     ['Tổng số bản', book.totalCopies],
     ['Còn trên kệ', book.availableCopies],
-    ['Đang giữ cho người đặt', book.onHoldCopies],
     ['Đang cho mượn', book.borrowedCopies],
-    ['Người đang chờ', book.waitingCount],
   ]
   const similarBooks = (similar.data?.content ?? []).filter((other) => other.id !== book.id).slice(0, 12)
-
-  function showReviews() {
-    setTab('reviews')
-    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  function afterReserve() {
-    reload()
-    reader.reload()
-  }
 
   return (
     <div>
@@ -276,33 +251,21 @@ export default function BookDetailPage() {
             {book.author}
           </Link>
 
-          <button type="button" onClick={showReviews} className="mt-4 flex items-center gap-2 rounded-control text-left">
-            <Rating value={Number(book.avgRating ?? 0)} precision={0.1} readOnly size="small" aria-hidden="true" />
-            <span className="tabular text-sm text-muted">
-              {book.reviewCount > 0
-                ? `${Number(book.avgRating).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} (${book.reviewCount} đánh giá)`
-                : 'Chưa có đánh giá'}
-            </span>
-          </button>
-
           {meta.length > 0 && <InfoGrid items={meta} className="mt-6 lg:grid-cols-4" />}
 
           <div className="mt-6 flex max-w-xl flex-col gap-4">
             <AvailabilityBox book={book} />
-            {/* visitors: undefined (sign-in button); readers: null while loading, then their plan and open items */}
-            <ReserveButton book={book} reader={isReader ? reader.data : undefined} onReserved={afterReserve}>
-              <WishlistButton bookId={book.id} />
+            <div>
               <ShareButton book={book} />
-            </ReserveButton>
+            </div>
           </div>
         </div>
       </section>
 
-      <section ref={tabsRef} className="mt-14 scroll-mt-24">
+      <section className="mt-14">
         <Tabs value={tab} onChange={(_, next) => setTab(next)} variant="scrollable" allowScrollButtonsMobile className="border-b border-line">
           <Tab value="description" label="Giới thiệu" />
           <Tab value="details" label="Chi tiết" />
-          <Tab value="reviews" label={`Đánh giá (${book.reviewCount})`} />
         </Tabs>
         <div className="pt-8">
           {tab === 'description' &&
@@ -326,7 +289,6 @@ export default function BookDetailPage() {
               </div>
             </div>
           )}
-          {tab === 'reviews' && <ReviewSection book={book} onChanged={reload} />}
         </div>
       </section>
 

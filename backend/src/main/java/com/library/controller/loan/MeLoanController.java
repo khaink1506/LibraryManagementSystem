@@ -1,5 +1,6 @@
 package com.library.controller.loan;
 
+import com.library.config.LoanProperties;
 import com.library.dto.response.common.ApiResponse;
 import com.library.dto.response.loan.LoanResponse;
 import com.library.dto.response.common.PageResponse;
@@ -21,20 +22,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeLoanController {
 
 	private final LoanService loanService;
+	private final LoanProperties limits;
 
-	public MeLoanController(LoanService loanService) {
+	public MeLoanController(LoanService loanService, LoanProperties limits) {
 		this.loanService = loanService;
+		this.limits = limits;
 	}
 
 	@GetMapping
 	ApiResponse<PageResponse<LoanResponse>> list(@AuthenticationPrincipal Long userId, @RequestParam(required = false) LoanStatus status,
 			@PageableDefault(sort = "borrowedAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return ApiResponse.ok(loanService.myLoans(userId, status, pageable));
+		return ApiResponse.success(loanService.myLoans(userId, status, pageable));
+	}
+
+	// the lending limits, so the reader's pages can show them
+	@GetMapping("/limits")
+	ApiResponse<LoanProperties> limits() {
+		return ApiResponse.success(limits);
 	}
 
 	@PostMapping("/{id}/renew")
 	ApiResponse<LoanResponse> renew(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
-		return ApiResponse.ok(loanService.renew(id, userId));
+		return ApiResponse.success(loanService.renew(id, userId));
 	}
 
 }

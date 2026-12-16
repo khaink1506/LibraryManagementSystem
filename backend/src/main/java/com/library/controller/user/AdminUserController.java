@@ -39,18 +39,18 @@ public class AdminUserController {
 	@GetMapping
 	ApiResponse<PageResponse<AdminUserRow>> search(@RequestParam(required = false) String q, @RequestParam(required = false) Role role,
 			@RequestParam(required = false) UserStatus status, @PageableDefault(sort = "email") Pageable pageable) {
-		return ApiResponse.ok(adminUserService.search(q, role, status, pageable));
+		return ApiResponse.success(adminUserService.search(q, role, status, pageable));
 	}
 
 	// block (enabled=false) or unblock; the admin doing it comes from the token
 	@PatchMapping("/{id}/status")
 	ApiResponse<AdminUserRow> changeStatus(@PathVariable Long id, @Valid @RequestBody UserStatusRequest request, @AuthenticationPrincipal Long adminId) {
-		return ApiResponse.ok(adminUserService.setEnabled(id, request.getEnabled(), adminId));
+		return ApiResponse.success(adminUserService.setEnabled(id, request.getEnabled(), adminId));
 	}
 
 	@PatchMapping("/{id}/role")
 	ApiResponse<UserResponse> changeRole(@PathVariable Long id, @Valid @RequestBody RoleChangeRequest request, @AuthenticationPrincipal Long adminId) {
-		return ApiResponse.ok(userService.changeRole(id, request.getRole(), adminId));
+		return ApiResponse.success(userService.changeRole(id, request.getRole(), adminId));
 	}
 
 }

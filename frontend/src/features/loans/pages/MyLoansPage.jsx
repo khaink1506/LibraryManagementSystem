@@ -3,24 +3,23 @@ import Pagination from '@mui/material/Pagination'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import Tooltip from '@mui/material/Tooltip'
-import { AlarmClock, BookMarked, CalendarClock, History, PartyPopper, PenLine, RefreshCw, Undo2 } from 'lucide-react'
+import { AlarmClock, BookMarked, CalendarClock, History, PartyPopper, RefreshCw, Undo2 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { fineApi } from '../../../api/fineApi'
 import { loanApi } from '../../../api/loanApi'
-import { membershipApi } from '../../../api/membershipApi'
 import { useApiData } from '../../../api/useApiData'
 import DataTable, { TableSkeleton } from '../../../components/DataTable'
 import PageHeader from '../../../components/PageHeader'
 import StatusChip from '../../../components/StatusChip'
 import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import BookCover from '../../catalog/components/BookCover'
-import { formatMoney } from '../../membership/format'
+import { formatMoney } from '../../../lib/format'
 import DueChip from '../components/DueChip'
 import { RenewDialog, ReturnDialog } from '../components/LoanDialogs'
 import { daysLate, formatDay } from '../format'
 
-// a reader holds at most a handful of loans (plan limit), so one page of 50 covers all active ones
+// a reader holds at most a handful of loans (LOAN_MAX_ACTIVE), so one page of 50 covers all active ones
 const loadActive = () => loanApi.mine({ status: 'ACTIVE', size: 50, sort: 'dueDate' })
 const HISTORY_SIZE = 10
 const TABS = ['active', 'overdue', 'history']
@@ -53,10 +52,9 @@ function SummaryCard({ icon: Icon, label, children, alert = false }) {
 }
 
 // why renewing is not possible, or null when it is (same rules as LoanService.renew)
-function renewBlockReason(loan, plan) {
+function renewBlockReason(loan, limits) {
   if (loan.overdue) return 'Sách đã quá hạn nên không gia hạn được. Hãy trả sách tại quầy.'
-  if (loan.renewCount >= plan.maxRenewals) return `Bạn đã gia hạn tối đa ${plan.maxRenewals} lần theo gói ${plan.name}.`
-  if (loan.renewBlockedByQueue) return 'Có bạn đọc khác đang chờ cuốn này nên không gia hạn được.'
+  if (loan.renewCount >= limits.maxRenewals) return `Bạn đã gia hạn tối đa ${limits.maxRenewals} lần.`
   return null
 }
 
@@ -106,11 +104,6 @@ function HistoryTab({ fines }) {
         caption="Lịch sử mượn sách"
         columns={columns}
         rows={history.data.content}
-        actions={(loan) => (
-          <Button component={Link} to={`/books/${loan.bookId}?tab=reviews`} size="small" startIcon={<PenLine size={15} />}>
-            Viết đánh giá
-          </Button>
-        )}
       />
       {history.data.totalPages > 1 && (
         <div className="mt-8 flex justify-center">
@@ -130,12 +123,12 @@ export default function MyLoansPage() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'active'
   const active = useApiData(loadActive)
-  const subscription = useApiData(membershipApi.mySubscription)
+  const limitsData = useApiData(loanApi.limits)
   const fines = useApiData(fineApi.mine)
   const [renewing, setRenewing] = useState(null)
   const [returning, setReturning] = useState(null)
 
-  const plan = subscription.data?.plan
+  const limits = limitsData.data
   const loans = active.data?.content ?? []
   const overdue = loans.filter((loan) => loan.overdue)
   const next = loans[0] // sorted by due date
@@ -151,14 +144,14 @@ export default function MyLoansPage() {
       header: 'Gia hạn',
       render: (loan) => (
         <span className="tabular text-muted">
-          {loan.renewCount}/{plan?.maxRenewals ?? '–'}
+          {loan.renewCount}/{limits?.maxRenewals ?? '–'}
         </span>
       ),
     },
   ]
 
   function actions(loan) {
-    const reason = plan ? renewBlockReason(loan, plan) : 'Đang tải thông tin gói...'
+    const reason = limits ? renewBlockReason(loan, limits) : 'Đang tải...'
     const renewButton = (
       <Button size="small" variant="outlined" startIcon={<RefreshCw size={15} />} disabled={Boolean(reason)} onClick={() => setRenewing(loan)}>
         Gia hạn
@@ -193,7 +186,7 @@ export default function MyLoansPage() {
           {active.data ? (
             <p>
               <span className="tabular text-[30px] leading-none font-bold">{loans.length}</span>
-              {plan && <span className="text-muted"> / {plan.maxActiveLoans} cuốn theo gói</span>}
+              {limits && <span className="text-muted"> / {limits.maxActive} cuốn</span>}
             </p>
           ) : (
             <div className="skeleton h-8 w-24" />
@@ -258,7 +251,7 @@ export default function MyLoansPage() {
                 <EmptyState
                   icon={BookMarked}
                   title="Bạn không có sách nào đang mượn"
-                  message="Chọn sách trong kho, đặt mượn rồi nhận sách tại quầy thủ thư."
+                  message="Chọn sách trong kho rồi đến quầy thủ thư để mượn."
                   action={
                     <Button component={Link} to="/books" variant="contained">
                       Xem kho sách
@@ -272,10 +265,10 @@ export default function MyLoansPage() {
         </>
       )}
 
-      {renewing && plan && (
+      {renewing && limits && (
         <RenewDialog
           loan={renewing}
-          plan={plan}
+          limits={limits}
           onClose={() => setRenewing(null)}
           onRenewed={() => {
             setRenewing(null)

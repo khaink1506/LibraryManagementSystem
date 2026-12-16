@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.library.dto.request.book.BookFilter;
+import com.library.entity.Author;
 import com.library.entity.Book;
 import com.library.enums.BookAvailability;
 import jakarta.persistence.criteria.Join;
@@ -36,10 +37,14 @@ public final class BookSpecifications {
 				predicates.add(cb.equal(root.get("availableCopies"), 0));
 			}
 			if (filter.getAuthors() != null && !filter.getAuthors().isEmpty()) {
-				predicates.add(root.get("author").in(filter.getAuthors()));
-			}
-			if (filter.getMinRating() != null) {
-				predicates.add(cb.greaterThanOrEqualTo(root.get("avgRating"), filter.getMinRating()));
+				// through the author links, so "A" also finds books by "A, B"
+				Subquery<Long> withAuthor = query.subquery(Long.class);
+				Root<Book> linked = withAuthor.from(Book.class);
+				Join<Book, Long> authorId = linked.join("authorIds");
+				Root<Author> author = withAuthor.from(Author.class);
+				withAuthor.select(linked.get("id"))
+					.where(cb.equal(authorId, author.get("id")), author.get("name").in(filter.getAuthors()));
+				predicates.add(root.get("id").in(withAuthor));
 			}
 			if (filter.getYearFrom() != null) {
 				predicates.add(cb.greaterThanOrEqualTo(root.get("publishedYear"), filter.getYearFrom()));

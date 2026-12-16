@@ -25,7 +25,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
-/** One checkout attempt through the simulated gateway, or a payment an admin recorded at the desk; immutable once saved. */
+/** A payment an admin recorded at the desk (or an old online attempt); immutable once saved. */
 @Entity
 @Table(name = "fine_payments")
 public class FinePayment {
@@ -67,13 +67,10 @@ public class FinePayment {
 	@Column(nullable = false, updatable = false)
 	private PaymentStatus status;
 
-	@Column(updatable = false, columnDefinition = "char(4)")
-	private String cardLast4;
-
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
 
-	// the admin who recorded a desk payment (CASH/TRANSFER); null when the reader paid online
+	// the admin who recorded the desk payment (CASH/TRANSFER); null on payments readers made online before that was removed
 	@Column(updatable = false)
 	private Long recordedBy;
 
@@ -88,20 +85,19 @@ public class FinePayment {
 		// required by JPA
 	}
 
-	public FinePayment(Long userId, String code, PaymentMethod method, long amountMinor, PaymentStatus status, String cardLast4, Instant now) {
+	private FinePayment(Long userId, String code, PaymentMethod method, long amountMinor, PaymentStatus status, Instant now) {
 		this.userId = userId;
 		this.code = code;
 		this.method = method;
 		this.amountMinor = amountMinor;
 		this.status = status;
-		this.cardLast4 = cardLast4;
 		this.createdAt = now;
 	}
 
 	/** Money an admin received at the desk: never declined, so always SUCCEEDED. */
 	public static FinePayment atDesk(Long userId, String code, PaymentMethod method, long amountMinor, Long recordedBy, String note,
 			Instant now) {
-		FinePayment payment = new FinePayment(userId, code, method, amountMinor, PaymentStatus.SUCCEEDED, null, now);
+		FinePayment payment = new FinePayment(userId, code, method, amountMinor, PaymentStatus.SUCCEEDED, now);
 		payment.recordedBy = recordedBy;
 		payment.note = note;
 		return payment;
@@ -141,10 +137,6 @@ public class FinePayment {
 
 	public PaymentStatus getStatus() {
 		return status;
-	}
-
-	public String getCardLast4() {
-		return cardLast4;
 	}
 
 	public Instant getCreatedAt() {

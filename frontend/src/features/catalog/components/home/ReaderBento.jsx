@@ -1,4 +1,4 @@
-import { ArrowRight, BookMarked, Gem, HandCoins, TrendingUp } from 'lucide-react'
+import { ArrowRight, BookMarked, HandCoins, TrendingUp } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { bookApi } from '../../../../api/bookApi'
@@ -7,7 +7,7 @@ import { loanApi } from '../../../../api/loanApi'
 import { useApiData } from '../../../../api/useApiData'
 import ProgressRing from '../../../../components/ProgressRing'
 import { daysUntil, formatDay } from '../../../loans/format'
-import { formatMoney } from '../../../membership/format'
+import { formatMoney } from '../../../../lib/format'
 import BookCover from '../BookCover'
 
 // newest first; 50 is the page cap and covers every active loan plus ~6 months of history for a normal reader
@@ -105,7 +105,7 @@ function ActivityTile({ loans }) {
   const total = months.reduce((sum, m) => sum + m.count, 0)
 
   return (
-    <Tile to="/me/loans">
+    <Tile to="/me/loans" className="sm:col-span-2">
       <TileLabel icon={TrendingUp}>Hoạt động đọc</TileLabel>
       <p className="mt-2 text-sm">
         <span className="tabular text-2xl font-bold">{total}</span> <span className="text-muted">cuốn trong {MONTHS} tháng</span>
@@ -129,25 +129,24 @@ export function ReaderBentoSkeleton() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2" aria-hidden="true">
       <div className="skeleton h-56 sm:col-span-2 lg:row-span-2 lg:h-auto" />
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="skeleton h-36" />
-      ))}
+      <div className="skeleton h-36" />
+      <div className="skeleton h-36" />
+      <div className="skeleton h-36 sm:col-span-2" />
     </div>
   )
 }
 
-// subscription: useApiData result the home page already loads for the upgrade banner
-export default function ReaderBento({ subscription }) {
+export default function ReaderBento() {
   const loans = useApiData(loadLoans)
   const fines = useApiData(fineApi.mine)
+  const limits = useApiData(loanApi.limits)
 
-  if (loans.loading || fines.loading || subscription.loading) return <ReaderBentoSkeleton />
+  if (loans.loading || fines.loading || limits.loading) return <ReaderBentoSkeleton />
   // the bento is a shortcut panel: if a call fails, skip it rather than fill the home page with errors
   if (!loans.data || !fines.data) return null
 
   const active = loans.data.content.filter((loan) => loan.status === 'ACTIVE')
   const dueFirst = [...active].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
-  const plan = subscription.data?.plan
 
   return (
     <section aria-labelledby="bento-title">
@@ -161,7 +160,7 @@ export default function ReaderBento({ subscription }) {
           <TileLabel icon={BookMarked}>Đang mượn</TileLabel>
           <p className="mt-auto pt-4">
             <span className="tabular text-[32px] leading-none font-bold">{active.length}</span>
-            {plan && <span className="text-muted"> / {plan.maxActiveLoans} cuốn</span>}
+            {limits.data && <span className="text-muted"> / {limits.data.maxActive} cuốn</span>}
           </p>
         </Tile>
 
@@ -175,14 +174,6 @@ export default function ReaderBento({ subscription }) {
             {formatMoney(fines.data.unpaidTotalMinor)}
           </p>
           <p className="mt-1.5 text-xs text-muted">{fines.data.unpaidTotalMinor > 0 ? 'Chưa thanh toán' : 'Bạn không nợ khoản nào'}</p>
-        </Tile>
-
-        <Tile to="/plans">
-          <TileLabel icon={Gem}>Gói hiện tại</TileLabel>
-          <span className="accent-gradient mt-auto w-fit rounded-full px-3 py-1 text-sm font-bold text-white shadow-soft">
-            {plan?.name ?? 'Chưa có gói'}
-          </span>
-          {plan && <p className="mt-2 text-xs text-muted">Mỗi lần mượn {plan.loanPeriodDays} ngày</p>}
         </Tile>
 
         <ActivityTile loans={loans.data.content} />

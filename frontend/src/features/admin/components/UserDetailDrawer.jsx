@@ -11,22 +11,19 @@ import { useCallback, useState } from 'react'
 import { toApiError } from '../../../api/errors'
 import { fineApi } from '../../../api/fineApi'
 import { loanApi } from '../../../api/loanApi'
-import { membershipApi } from '../../../api/membershipApi'
 import { useApiData } from '../../../api/useApiData'
 import { userApi } from '../../../api/userApi'
 import Avatar from '../../../components/Avatar'
 import StatusChip from '../../../components/StatusChip'
 import { ROLE_LABELS, ROLE_TONES } from '../../auth/roles'
 import { formatDay, loanStatus } from '../../desk/loanFormat'
-import { METHOD_LABELS, fineStatus, formatDateTime, remainingOf } from '../../fines/payment'
-import { formatDate, formatMoney, formatPrice } from '../../membership/format'
-import { LoginType } from './userBadges'
+import { fineStatus, remainingOf } from '../../fines/payment'
+import { formatDate, formatMoney } from '../../../lib/format'
 
 const TABS = [
   { value: 'profile', label: 'Hồ sơ' },
   { value: 'loans', label: 'Lượt mượn' },
   { value: 'fines', label: 'Phạt' },
-  { value: 'payments', label: 'Thanh toán' },
 ]
 
 function Placeholder({ state, empty }) {
@@ -35,14 +32,10 @@ function Placeholder({ state, empty }) {
   return <p className="py-8 text-center text-sm text-muted">{empty}</p>
 }
 
-// contact details, role and plan; changes call onChanged so the list behind the drawer refreshes
+// contact details and role; changes call onChanged so the list behind the drawer refreshes
 function ProfileTab({ row, isSelf, onChanged }) {
   const { user } = row
-  const loadSubscription = useCallback(() => membershipApi.userSubscription(user.id), [user.id])
-  const subscription = useApiData(loadSubscription)
-  const plans = useApiData(membershipApi.adminPlans)
   const [role, setRole] = useState(user.role)
-  const [planId, setPlanId] = useState('')
   const [message, setMessage] = useState(null)
 
   async function run(action, success) {
@@ -56,13 +49,11 @@ function ProfileTab({ row, isSelf, onChanged }) {
     }
   }
 
-  const current = subscription.data
   const details = [
     ['Email', user.email],
     ['Điện thoại', user.phone ?? '—'],
     ['Địa chỉ', user.address ?? '—'],
     ['Ngày tham gia', formatDate(user.createdAt)],
-    ['Đăng nhập', <LoginType key="login" googleLinked={row.googleLinked} withLabel />],
   ]
 
   return (
@@ -98,35 +89,6 @@ function ProfileTab({ row, isSelf, onChanged }) {
         {isSelf && <p className="text-xs text-muted">Bạn không thể đổi vai trò của chính mình.</p>}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">Gói thành viên</h3>
-        {current ? (
-          <p className="text-sm">
-            Đang dùng <strong>{current.plan.name}</strong> · hết hạn: {formatDate(current.endsAt)}
-          </p>
-        ) : (
-          <Placeholder state={subscription} empty="" />
-        )}
-        <div className="flex gap-2">
-          <TextField select size="small" className="flex-1" label="Gán gói" value={planId} onChange={(e) => setPlanId(e.target.value)}>
-            {(plans.data ?? [])
-              .filter((plan) => plan.active)
-              .map((plan) => (
-                <MenuItem key={plan.id} value={plan.id}>
-                  {plan.name} — {formatPrice(plan.priceMinor)}
-                </MenuItem>
-              ))}
-          </TextField>
-          <Button
-            variant="contained"
-            disabled={planId === ''}
-            onClick={() => run(() => membershipApi.assignPlan(user.id, planId).then(subscription.reload), 'Đã gán gói.')}
-          >
-            Gán
-          </Button>
-        </div>
-        <p className="text-xs text-muted">Gán lại đúng gói đang dùng sẽ cộng thêm thời hạn. Gán gói khác sẽ thay gói hiện tại ngay lập tức.</p>
-      </section>
     </div>
   )
 }
@@ -184,30 +146,6 @@ function FinesTab({ userId }) {
   )
 }
 
-function PaymentsTab({ userId }) {
-  const load = useCallback(() => userApi.payments(userId), [userId])
-  const payments = useApiData(load)
-  if (!payments.data?.length) return <Placeholder state={payments} empty="Chưa có thanh toán nào." />
-  return (
-    <ul className="divide-y divide-line">
-      {payments.data.map((p) => (
-        <li key={p.code} className="flex items-start gap-3 py-2.5 text-sm">
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">{p.description}</p>
-            <p className="text-xs text-muted">
-              {formatDateTime(p.createdAt)} · {METHOD_LABELS[p.method]} · {p.code}
-            </p>
-          </div>
-          <span className="text-right">
-            <span className="tabular block font-semibold">{formatMoney(p.amountMinor)}</span>
-            {p.status === 'FAILED' && <StatusChip tone="red">Thất bại</StatusChip>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 // row: AdminUserRow; tab: which tab to open first
 export default function UserDetailDrawer({ row, tab: initialTab = 'profile', isSelf, onClose, onChanged }) {
   const [tab, setTab] = useState(initialTab)
@@ -222,7 +160,6 @@ export default function UserDetailDrawer({ row, tab: initialTab = 'profile', isS
           <div className="mt-2 flex flex-wrap gap-1.5">
             <StatusChip tone={ROLE_TONES[user.role]}>{ROLE_LABELS[user.role]}</StatusChip>
             {row.enabled ? <StatusChip tone="green">Hoạt động</StatusChip> : <StatusChip tone="red">Đã khóa</StatusChip>}
-            <StatusChip tone="sky">Gói {row.planName}</StatusChip>
           </div>
         </div>
         <IconButton onClick={onClose} aria-label="Đóng">
@@ -238,7 +175,6 @@ export default function UserDetailDrawer({ row, tab: initialTab = 'profile', isS
         {tab === 'profile' && <ProfileTab row={row} isSelf={isSelf} onChanged={onChanged} />}
         {tab === 'loans' && <LoansTab userId={user.id} />}
         {tab === 'fines' && <FinesTab userId={user.id} />}
-        {tab === 'payments' && <PaymentsTab userId={user.id} />}
       </div>
     </Drawer>
   )

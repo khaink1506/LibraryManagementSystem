@@ -41,14 +41,13 @@ export default function Footer() {
           <li>
             <Brand />
           </li>
-          <li className="leading-relaxed">Tra cứu, đặt mượn và theo dõi sách của thư viện ở cùng một nơi.</li>
+          <li className="leading-relaxed">Tra cứu và theo dõi sách của thư viện ở cùng một nơi.</li>
         </Column>
 
         <Column title="Liên kết">
           {[
             ['/books', 'Kho sách'],
             ['/#the-loai', 'Thể loại'],
-            ['/plans', 'Gói thành viên'],
             ['/me/loans', 'Sách đang mượn'],
           ].map(([to, label]) => (
             <li key={to}>

@@ -25,7 +25,7 @@ public class User {
 	@Column(nullable = false)
 	private String email;
 
-	// null for accounts that only sign in with Google
+	@Column(nullable = false)
 	private String passwordHash;
 
 	@Column(nullable = false)
@@ -40,14 +40,9 @@ public class User {
 	@Column(nullable = false)
 	private boolean notifyDueReminders = true;
 
-	@Column(nullable = false)
-	private boolean notifyReservationReady = true;
-
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private Role role;
-
-	private String googleSub;
 
 	@Column(nullable = false)
 	private boolean enabled;
@@ -86,9 +81,8 @@ public class User {
 		this.avatarFile = avatarFile;
 	}
 
-	public void setNotifications(boolean dueReminders, boolean reservationReady) {
+	public void setNotifications(boolean dueReminders) {
 		this.notifyDueReminders = dueReminders;
-		this.notifyReservationReady = reservationReady;
 	}
 
 	public String getAddress() {
@@ -101,10 +95,6 @@ public class User {
 
 	public boolean isNotifyDueReminders() {
 		return notifyDueReminders;
-	}
-
-	public boolean isNotifyReservationReady() {
-		return notifyReservationReady;
 	}
 
 	public void setPhone(String phone) {
@@ -142,10 +132,6 @@ public class User {
 
 	public Role getRole() {
 		return role;
-	}
-
-	public String getGoogleSub() {
-		return googleSub;
 	}
 
 	public boolean isEnabled() {

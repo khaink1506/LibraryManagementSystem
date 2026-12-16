@@ -22,7 +22,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 	// Spring Data escapes % and _ in "Containing" queries, so user input never acts as a wildcard
 	Page<User> findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(String email, String fullName, Pageable pageable);
 
-	// SELECT ... FOR UPDATE on the user row: serializes subscription changes of one user
+	// SELECT ... FOR UPDATE on the user row: serializes loan and payment changes of one user
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select u from User u where u.id = :id")
 	Optional<User> findByIdForUpdate(@Param("id") Long id);

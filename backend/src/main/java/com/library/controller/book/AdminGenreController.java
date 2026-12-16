@@ -33,24 +33,24 @@ public class AdminGenreController {
 	// includes inactive genres, which the public /api/genres/tree hides
 	@GetMapping("/tree")
 	ApiResponse<List<GenreTreeNode>> tree() {
-		return ApiResponse.ok(genreService.tree(true));
+		return ApiResponse.success(genreService.tree(true));
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	ApiResponse<GenreResponse> create(@Valid @RequestBody GenreRequest request) {
-		return ApiResponse.ok(genreService.create(request));
+		return ApiResponse.success(genreService.create(request));
 	}
 
 	@PutMapping("/{id}")
 	ApiResponse<GenreResponse> update(@PathVariable Long id, @Valid @RequestBody GenreRequest request) {
-		return ApiResponse.ok(genreService.update(id, request));
+		return ApiResponse.success(genreService.update(id, request));
 	}
 
 	@DeleteMapping("/{id}")
 	ApiResponse<Void> delete(@PathVariable Long id) {
 		genreService.delete(id);
-		return ApiResponse.ok();
+		return ApiResponse.success();
 	}
 
 }

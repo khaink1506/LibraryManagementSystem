@@ -2,8 +2,7 @@ package com.library.dto.response.user;
 
 import com.library.dto.response.fine.MyFinesResponse;
 import com.library.dto.response.loan.LoanResponse;
-import com.library.dto.response.loan.ReservationResponse;
-import com.library.dto.response.membership.PlanResponse;
+import com.library.config.LoanProperties;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -24,8 +23,7 @@ import java.util.List;
 public class MemberSummary {
 
 	private UserResponse user;
-	private PlanResponse plan;
+	private LoanProperties limits;
 	private List<LoanResponse> activeLoans;
-	private List<ReservationResponse> openReservations;
 	private MyFinesResponse fines;
 }

@@ -75,7 +75,7 @@ export default function Hero({ books }) {
 
       <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
         <div>
-          <span className="chip chip-sky">Đặt mượn online · Nhận sách tại quầy</span>
+          <span className="chip chip-sky">Tra cứu online · Mượn sách tại quầy</span>
           <h1 className="mt-5 text-[38px] leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-[54px] lg:text-[60px]">
             Khám phá cuốn sách <span className="text-gradient">tuyệt vời tiếp theo</span>
           </h1>
@@ -111,9 +111,6 @@ export default function Hero({ books }) {
           <div className="mt-6 flex flex-wrap gap-3">
             <Button component={Link} to="/books" variant="contained" size="large" endIcon={<ArrowRight size={18} />}>
               Xem kho sách
-            </Button>
-            <Button component={Link} to="/plans" variant="text" size="large">
-              Xem các gói
             </Button>
           </div>
         </div>

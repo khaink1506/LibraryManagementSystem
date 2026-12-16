@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 import jakarta.validation.constraints.NotNull;
 
-// which reminders the notification bell shows
+// whether due-date reminders are shown in the bell and emailed
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,6 +17,4 @@ public class NotificationSettings {
 	@NotNull(message = "Thiếu cài đặt nhắc hạn trả")
 	private Boolean dueReminders;
 
-	@NotNull(message = "Thiếu cài đặt sách đặt đã sẵn sàng")
-	private Boolean reservationReady;
 }

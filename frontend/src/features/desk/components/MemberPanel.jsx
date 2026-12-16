@@ -1,13 +1,11 @@
 import Button from '@mui/material/Button'
-import { CalendarClock, HandHelping, RefreshCw, Undo2 } from 'lucide-react'
+import { RefreshCw, Undo2 } from 'lucide-react'
 import { useCallback } from 'react'
 import { loanApi } from '../../../api/loanApi'
 import { useApiData } from '../../../api/useApiData'
 import Avatar from '../../../components/Avatar'
 import { ErrorState } from '../../../components/StatusStates'
-import StatusChip from '../../../components/StatusChip'
 import LoanRow from '../../loans/components/LoanRow'
-import { RESERVATION_STATUS, reservationHint } from '../../reservations/status'
 import WalkInLoan from './WalkInLoan'
 
 function SectionTitle({ children, count }) {
@@ -37,8 +35,8 @@ export default function MemberPanel({ userId, refreshKey, run }) {
   }
   if (error) return <ErrorState message={error.message} onRetry={reload} />
 
-  const { user, plan, activeLoans, openReservations } = member
-  const atLimit = activeLoans.length >= plan.maxActiveLoans
+  const { user, limits, activeLoans } = member
+  const atLimit = activeLoans.length >= limits.maxActive
 
   return (
     <div className="flex flex-col gap-7">
@@ -49,11 +47,10 @@ export default function MemberPanel({ userId, refreshKey, run }) {
           <p className="truncate text-sm text-muted">{user.email}</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <StatusChip tone="sky">Gói {plan.name}</StatusChip>
           <span className="tabular text-xs text-muted">
             Đang mượn{' '}
             <strong className={atLimit ? 'chip-red' : 'text-fg'}>
-              {activeLoans.length}/{plan.maxActiveLoans}
+              {activeLoans.length}/{limits.maxActive}
             </strong>
           </span>
         </div>
@@ -85,38 +82,6 @@ export default function MemberPanel({ userId, refreshKey, run }) {
             />
           ))}
         </div>
-      </section>
-
-      <section>
-        <SectionTitle count={openReservations.length}>Phiếu đặt</SectionTitle>
-        {openReservations.length === 0 && <p className="rounded-control bg-surface-2 p-3 text-sm text-muted">Không có phiếu đặt nào.</p>}
-        <ul className="flex flex-col gap-2.5">
-          {openReservations.map((reservation) => {
-            const status = RESERVATION_STATUS[reservation.status]
-            return (
-              <li key={reservation.id} className="flex flex-wrap items-center gap-3 rounded-control border border-line p-3.5">
-                <CalendarClock size={18} className="shrink-0 text-accent" aria-hidden="true" />
-                <div className="min-w-0 flex-1 basis-48">
-                  <p className="truncate text-sm font-semibold">{reservation.bookTitle}</p>
-                  <p className="text-xs text-muted">{reservationHint(reservation)}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <StatusChip tone={status.tone}>{status.label}</StatusChip>
-                  {reservation.status === 'READY' && (
-                    <Button
-                      size="small"
-                      variant="contained"
-                      startIcon={<HandHelping size={15} />}
-                      onClick={() => run(() => loanApi.checkout(user.id, reservation.bookId), `Đã giao "${reservation.bookTitle}".`)}
-                    >
-                      Giao sách
-                    </Button>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
       </section>
 
       <section className="rounded-control border border-dashed border-line bg-surface-2/50 p-4">

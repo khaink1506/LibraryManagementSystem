@@ -35,24 +35,24 @@ public class MeController {
 	// identity comes from the verified token's "sub", never from a request parameter
 	@GetMapping
 	ApiResponse<UserResponse> me(@AuthenticationPrincipal Long userId) {
-		return ApiResponse.ok(userService.getById(userId));
+		return ApiResponse.success(userService.getById(userId));
 	}
 
 	@PutMapping
 	ApiResponse<UserResponse> updateProfile(@AuthenticationPrincipal Long userId, @Valid @RequestBody ProfileRequest request) {
-		return ApiResponse.ok(userService.updateProfile(userId, request));
+		return ApiResponse.success(userService.updateProfile(userId, request));
 	}
 
 	@PutMapping("/notifications")
 	ApiResponse<UserResponse> updateNotifications(@AuthenticationPrincipal Long userId, @Valid @RequestBody NotificationSettings settings) {
-		return ApiResponse.ok(userService.updateNotifications(userId, settings));
+		return ApiResponse.success(userService.updateNotifications(userId, settings));
 	}
 
 	// multipart field "file"; the size limit is spring.servlet.multipart.max-file-size
 	@PostMapping(path = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	ApiResponse<UserResponse> changeAvatar(@AuthenticationPrincipal Long userId, @RequestParam("file") MultipartFile file) {
 		try {
-			return ApiResponse.ok(userService.changeAvatar(userId, file.getBytes()));
+			return ApiResponse.success(userService.changeAvatar(userId, file.getBytes()));
 		}
 		catch (IOException ex) {
 			throw new BusinessException(ErrorCode.IMAGE_INVALID);
@@ -61,7 +61,7 @@ public class MeController {
 
 	@GetMapping("/stats")
 	ApiResponse<MeStats> stats(@AuthenticationPrincipal Long userId) {
-		return ApiResponse.ok(userService.stats(userId));
+		return ApiResponse.success(userService.stats(userId));
 	}
 
 }

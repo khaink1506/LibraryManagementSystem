@@ -13,8 +13,6 @@ import com.library.enums.ReturnCondition;
 
 /**
  * @param overdue derived: still ACTIVE and the due date is before today (library time zone)
- * @param renewBlockedByQueue someone is waiting for this book, so a renewal would be refused
- * @param lastRemindedAt last "Nhắc trả" sent from the admin dashboard, null if never
  * @param returnCondition null while the loan is active (and for loans returned before conditions were recorded)
  */
 @Getter
@@ -35,7 +33,5 @@ public class LoanResponse {
 	private int renewCount;
 	private LoanStatus status;
 	private boolean overdue;
-	private boolean renewBlockedByQueue;
-	private Instant lastRemindedAt;
 	private ReturnCondition returnCondition;
 }

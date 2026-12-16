@@ -32,9 +32,6 @@ public class Loan {
 	@Column(nullable = false, updatable = false)
 	private Long bookId;
 
-	@Column(updatable = false)
-	private Long reservationId;
-
 	@Column(nullable = false, updatable = false)
 	private Long issuedBy;
 
@@ -47,9 +44,6 @@ public class Loan {
 	private LocalDate dueDate;
 
 	private Instant returnedAt;
-
-	// last "Nhắc trả" from the admin dashboard
-	private Instant lastRemindedAt;
 
 	@Column(nullable = false)
 	private int renewCount;
@@ -69,12 +63,10 @@ public class Loan {
 		// required by JPA
 	}
 
-	/** @param reservationId the hold the copy came from, or null for a copy taken from the shelf */
-	public static Loan issue(Long userId, Long bookId, Long reservationId, Long issuedBy, Instant now, LocalDate dueDate) {
+	public static Loan issue(Long userId, Long bookId, Long issuedBy, Instant now, LocalDate dueDate) {
 		Loan loan = new Loan();
 		loan.userId = userId;
 		loan.bookId = bookId;
-		loan.reservationId = reservationId;
 		loan.issuedBy = issuedBy;
 		loan.borrowedAt = now;
 		loan.dueDate = dueDate;
@@ -128,14 +120,6 @@ public class Loan {
 
 	public Instant getReturnedAt() {
 		return returnedAt;
-	}
-
-	public Instant getLastRemindedAt() {
-		return lastRemindedAt;
-	}
-
-	public void markReminded(Instant now) {
-		this.lastRemindedAt = now;
 	}
 
 	public int getRenewCount() {

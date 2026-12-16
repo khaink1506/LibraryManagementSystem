@@ -29,7 +29,7 @@ function BookResults({ q, onLend }) {
   )
 }
 
-// lend a copy from the shelf to a reader who has no reservation for it
+// lend a copy from the shelf to the reader
 export default function WalkInLoan({ onLend }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState(null)

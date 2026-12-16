@@ -20,8 +20,6 @@ public interface LoanService {
 	PageResponse<DeskLoanRow> deskLoans(LoanTab tab, Long userId, String q, LocalDate borrowedFrom, LocalDate borrowedTo,
 			Pageable pageable);
 
-	LoanResponse remind(Long loanId);
-
 	LoanResponse renew(Long loanId, Long requesterId);
 
 	PageResponse<LoanResponse> myLoans(Long userId, LoanStatus status, Pageable pageable);

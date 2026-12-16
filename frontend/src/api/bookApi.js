@@ -1,7 +1,7 @@
 import { api } from './axiosClient'
 
 export const bookApi = {
-  // params: { q, genreId: [..], author: [..], availability, minRating, yearFrom, yearTo, page, size, sort }.
+  // params: { q, genreId: [..], author: [..], availability, yearFrom, yearTo, page, size, sort }.
   // indexes: null sends arrays as genreId=1&genreId=2, the form Spring binds to a List
   search: (params) => api.get('/books', { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   popular: () => api.get('/books/popular').then((r) => r.data),
@@ -13,17 +13,7 @@ export const bookApi = {
 
   // params: { q, genreId: [..], availability, status: ACTIVE|HIDDEN|ALL, page, size, sort }; rows are AdminBookRow
   adminSearch: (params) => api.get('/admin/books', { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
-  // same filters; downloads sach.csv (fetched with the token, then saved through a temporary link)
-  exportCsv: async (params) => {
-    const response = await api.get('/admin/books/export.csv', { params, paramsSerializer: { indexes: null }, responseType: 'blob' })
-    const url = URL.createObjectURL(response.data)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'sach.csv'
-    link.click()
-    URL.revokeObjectURL(url)
-  },
-  // { inventory: [...], borrowers: [...], queue: [...] }
+  // { inventory: [...], borrowers: [...] }
   activity: (id) => api.get(`/admin/books/${id}/activity`).then((r) => r.data),
   // returns { url: '/api/covers/...' } to put in coverUrl
   uploadCover: (file) => {
@@ -32,6 +22,8 @@ export const bookApi = {
     return api.post('/admin/books/cover', form).then((r) => r.data)
   },
   adminGet: (id) => api.get(`/admin/books/${id}`).then((r) => r.data),
+  // params: { q, page, size, sort }; a page of { id, name, bookCount } from every author, hidden books included
+  adminAuthors: (params) => api.get('/admin/authors', { params }).then((r) => r.data),
   create: (body) => api.post('/admin/books', body).then((r) => r.data),
   update: (id, body) => api.put(`/admin/books/${id}`, body).then((r) => r.data),
   setTotalCopies: (id, totalCopies) => api.patch(`/admin/books/${id}/inventory`, { totalCopies }).then((r) => r.data),

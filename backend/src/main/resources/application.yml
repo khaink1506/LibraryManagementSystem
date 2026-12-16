@@ -35,8 +35,60 @@ spring:
       # avatar pictures (AvatarStorage.MAX_BYTES); the request carries a little more than the file
       max-file-size: 2MB
       max-request-size: 3MB
+  rabbitmq:
+    # RABBITMQ_HOST is "rabbitmq" inside docker-compose.prod.yml
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        # after the last retry the message is rejected without requeue, so it goes to the dead-letter queue
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 5s
+          multiplier: 3
+          max-interval: 1m
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
+      # a stuck SMTP server fails the attempt (and retries) instead of blocking the listener forever
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
 app:
+  cors:
+    # comma-separated, e.g. http://localhost:5173,https://library.example.com; empty = same-origin only (proxy)
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
+  # where the frontend is opened; links in emails (password reset) point here
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
+  password-reset:
+    # how long an emailed "forgot password" link works
+    ttl: 15m
+  mail:
+    from: ${MAIL_FROM:Thư viện <no-reply@library.local>}
+  fines:
+    # Spring cron (sec min hour day month weekday) in the library time zone (app.zone, default Asia/Ho_Chi_Minh,
+    # the same zone as Asia/Saigon): every day at 00:05 by default
+    accrual-cron: ${FINE_ACCRUAL_CRON:0 5 0 * * *}
+  reminders:
+    # every day at 08:00 by default: "due soon" emails, then "overdue" ones
+    cron: ${REMINDER_CRON:0 0 8 * * *}
+    # "due soon" goes out this many days before the due date (or later, if the loan is shorter)
+    days-before: ${REMINDER_DAYS_BEFORE:2}
+  loans:
+    # the same limits for every reader
+    max-active: ${LOAN_MAX_ACTIVE:2}
+    period-days: ${LOAN_PERIOD_DAYS:14}
+    max-renewals: ${LOAN_MAX_RENEWALS:1}
   uploads:
     # relative to the working directory; a volume in docker-compose.prod.yml
     dir: ${UPLOADS_DIR:uploads}

@@ -14,7 +14,7 @@ import StatusChip from '../../../components/StatusChip'
 import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
 import { fineStatus, remainingOf } from '../../fines/payment'
-import { formatDate, formatMoney } from '../../membership/format'
+import { formatDate, formatMoney } from '../../../lib/format'
 import { FineDetailDialog, RecordPaymentDialog, WaiveDialog } from '../components/FineDialogs'
 import FineRulesCard from '../components/FineRulesCard'
 
@@ -148,7 +148,7 @@ export default function AdminFinesPage() {
 
   return (
     <div>
-      <PageHeader title="Quản lý phạt" description="Các khoản phạt trả sách trễ: bạn đọc trả online, thu tại quầy, hoặc miễn phạt khi có lý do chính đáng." />
+      <PageHeader title="Quản lý phạt" description="Các khoản phạt trả sách trễ: thu tiền tại quầy, hoặc miễn phạt khi có lý do chính đáng." />
 
       <Summary summary={summary} />
 

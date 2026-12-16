@@ -38,12 +38,12 @@ public class AdminFineController {
 
 	@GetMapping("/summary")
 	ApiResponse<FineSummary> summary() {
-		return ApiResponse.ok(fineService.summary());
+		return ApiResponse.success(fineService.summary());
 	}
 
 	@GetMapping("/{id}")
 	ApiResponse<FineDetail> detail(@PathVariable Long id) {
-		return ApiResponse.ok(fineService.detail(id));
+		return ApiResponse.success(fineService.detail(id));
 	}
 
 	// money received at the desk (cash or a confirmed transfer); returns the fine with its payments
@@ -51,18 +51,18 @@ public class AdminFineController {
 	ApiResponse<FineDetail> recordPayment(@PathVariable Long id, @Valid @RequestBody RecordPaymentRequest request,
 			@AuthenticationPrincipal Long adminId) {
 		paymentService.recordAtDesk(id, request, adminId);
-		return ApiResponse.ok(fineService.detail(id));
+		return ApiResponse.success(fineService.detail(id));
 	}
 
 	@GetMapping
 	ApiResponse<PageResponse<FineResponse>> list(@RequestParam(required = false) FineStatus status, @RequestParam(required = false) Long userId,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return ApiResponse.ok(fineService.list(status, userId, pageable));
+		return ApiResponse.success(fineService.list(status, userId, pageable));
 	}
 
 	@PostMapping("/{id}/waive")
 	ApiResponse<FineResponse> waive(@PathVariable Long id, @Valid @RequestBody WaiveRequest request, @AuthenticationPrincipal Long adminId) {
-		return ApiResponse.ok(fineService.waive(id, request.getReason(), adminId));
+		return ApiResponse.success(fineService.waive(id, request.getReason(), adminId));
 	}
 
 }

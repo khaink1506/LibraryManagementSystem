@@ -3,17 +3,14 @@ import { useSelector } from 'react-redux'
 import { useLocation } from 'react-router'
 import { bookApi } from '../../../api/bookApi'
 import { genreApi } from '../../../api/genreApi'
-import { membershipApi } from '../../../api/membershipApi'
 import { useApiData } from '../../../api/useApiData'
 import { hasRole } from '../../auth/roles'
 import BookRow from '../components/home/BookRow'
 import GenreTiles from '../components/home/GenreTiles'
 import Hero from '../components/home/Hero'
 import ReaderBento from '../components/home/ReaderBento'
-import UpgradeBanner from '../components/home/UpgradeBanner'
 
 const loadNewArrivals = () => bookApi.search({ size: 12, sort: 'createdAt,desc' })
-const noSubscription = () => Promise.resolve(null)
 
 export default function HomePage() {
   const user = useSelector((state) => state.auth.user)
@@ -23,8 +20,6 @@ export default function HomePage() {
   const newArrivals = useApiData(loadNewArrivals)
   const popular = useApiData(bookApi.popular)
   const genres = useApiData(genreApi.tree)
-  const plans = useApiData(membershipApi.plans)
-  const subscription = useApiData(isReader ? membershipApi.mySubscription : noSubscription)
 
   // "Thể loại" in the navbar links to /#the-loai; the section only exists once the genres have loaded
   useEffect(() => {
@@ -38,7 +33,7 @@ export default function HomePage() {
     <div className="flex flex-col gap-16 sm:gap-20">
       <Hero books={coverBooks.slice(0, 3)} />
 
-      {isReader && <ReaderBento subscription={subscription} />}
+      {isReader && <ReaderBento />}
 
       {(newArrivals.loading || books.length > 0) && (
         <BookRow
@@ -56,8 +51,6 @@ export default function HomePage() {
       )}
 
       {genres.data && <GenreTiles tree={genres.data} />}
-
-      {plans.data && !subscription.loading && <UpgradeBanner plans={plans.data} currentPlanId={subscription.data?.plan.id ?? null} />}
     </div>
   )
 }

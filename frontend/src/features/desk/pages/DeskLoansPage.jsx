@@ -17,7 +17,7 @@ import StatusChip from '../../../components/StatusChip'
 import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
 import BookCover from '../../catalog/components/BookCover'
-import { formatDate, formatMoney } from '../../membership/format'
+import { formatDate, formatMoney } from '../../../lib/format'
 import { LoanDetailDialog, RenewLoanDialog, ReturnLoanDialog } from '../components/LoanActionDialogs'
 import NewLoanDialog from '../components/NewLoanDialog'
 import { formatDay, loanStatus } from '../loanFormat'
@@ -128,7 +128,7 @@ export default function DeskLoansPage() {
   function actions(row) {
     const { loan } = row
     const active = loan.status === 'ACTIVE'
-    const renewBlocked = loan.overdue ? 'Đã quá hạn, không thể gia hạn' : loan.renewBlockedByQueue ? 'Có người đang chờ cuốn này' : null
+    const renewBlocked = loan.overdue ? 'Đã quá hạn, không thể gia hạn' : null
     return (
       <span className="inline-flex items-center gap-1">
         {active && (

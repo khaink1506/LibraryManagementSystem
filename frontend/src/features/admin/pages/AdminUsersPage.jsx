@@ -24,9 +24,8 @@ import StatusChip from '../../../components/StatusChip'
 import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
 import { ROLE_LABELS, ROLE_TONES } from '../../auth/roles'
-import { formatMoney } from '../../membership/format'
+import { formatMoney } from '../../../lib/format'
 import UserDetailDrawer from '../components/UserDetailDrawer'
-import { LoginType } from '../components/userBadges'
 
 // blocking signs the user out and gives away the copies held for them, so it is confirmed first
 function StatusDialog({ row, onClose, onDone }) {
@@ -51,12 +50,11 @@ function StatusDialog({ row, onClose, onDone }) {
         {block ? (
           <ul className="list-disc space-y-1 pl-5">
             <li>Người dùng bị đăng xuất và không đăng nhập được nữa.</li>
-            <li>Không thể mượn hay đặt sách.</li>
-            <li>Các lượt đặt trước đang mở bị hủy; sách đang giữ chuyển cho người kế tiếp.</li>
+            <li>Không thể mượn sách.</li>
             {row.activeLoans > 0 && <li>{row.activeLoans} cuốn đang mượn vẫn phải trả như bình thường.</li>}
           </ul>
         ) : (
-          <p>Người dùng đăng nhập và mượn sách lại được. Các lượt đặt trước đã bị hủy không được khôi phục.</p>
+          <p>Người dùng đăng nhập và mượn sách lại được.</p>
         )}
         {state.error && <Alert severity="error">{state.error.message}</Alert>}
       </DialogContent>
@@ -109,8 +107,6 @@ export default function AdminUsersPage() {
       ),
     },
     { key: 'role', header: 'Vai trò', render: ({ user }) => <StatusChip tone={ROLE_TONES[user.role]}>{ROLE_LABELS[user.role]}</StatusChip> },
-    { key: 'login', header: 'Đăng nhập', render: (row) => <LoginType googleLinked={row.googleLinked} withLabel /> },
-    { key: 'plan', header: 'Gói', render: (row) => <span className={row.defaultPlan ? 'text-muted' : 'font-medium'}>{row.planName}</span> },
     { key: 'loans', header: 'Đang mượn', align: 'right', render: (row) => <span className="tabular">{row.activeLoans}</span> },
     {
       key: 'fines',
@@ -165,7 +161,7 @@ export default function AdminUsersPage() {
 
   return (
     <div>
-      <PageHeader title="Người dùng" description="Vai trò, gói thành viên, lượt mượn và tình trạng tài khoản của từng người." />
+      <PageHeader title="Người dùng" description="Vai trò, lượt mượn và tình trạng tài khoản của từng người." />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="w-full sm:w-80">
           <SearchField value={searchText} onChange={setSearchText} onSubmit={() => updateFilters({ q: searchText.trim() })} placeholder="Tìm theo email hoặc họ tên" />

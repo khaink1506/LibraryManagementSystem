@@ -1,7 +1,6 @@
 package com.library.service.book.impl;
 
 import java.time.Instant;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
@@ -30,18 +29,14 @@ import com.library.exception.ErrorCode;
 import com.library.repository.book.BookInventoryEventRepository;
 import com.library.repository.book.BookRepository;
 import com.library.repository.book.BookSpecifications;
+import com.library.service.book.AuthorService;
 import com.library.service.book.BookService;
 import com.library.service.book.GenreService;
-import com.library.util.Csv;
 import com.library.util.Isbn;
-import com.library.util.LibraryTime;
 import org.modelmapper.ModelMapper;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,18 +47,16 @@ public class BookServiceImpl implements BookService {
 
 	private final BookRepository books;
 	private final GenreService genreService;
-	private final ApplicationEventPublisher events;
+	private final AuthorService authorService;
 	private final BookInventoryEventRepository inventoryEvents;
-	private final LibraryTime time;
 
-	public BookServiceImpl(BookRepository books, GenreService genreService, ApplicationEventPublisher events,
-			BookInventoryEventRepository inventoryEvents, LibraryTime time, ModelMapper modelMapper) {
+	public BookServiceImpl(BookRepository books, GenreService genreService, AuthorService authorService,
+			BookInventoryEventRepository inventoryEvents, ModelMapper modelMapper) {
 		this.modelMapper = modelMapper;
 		this.books = books;
 		this.genreService = genreService;
-		this.events = events;
+		this.authorService = authorService;
 		this.inventoryEvents = inventoryEvents;
-		this.time = time;
 	}
 
 	/** Genres in the filter include books of every descendant genre. */
@@ -77,10 +70,7 @@ public class BookServiceImpl implements BookService {
 	@Transactional(readOnly = true)
 	@Override
 	public List<AuthorCount> authors(String q) {
-		String pattern = "%" + (q == null ? "" : BookSpecifications.escapeLike(q.strip())) + "%";
-		return books.findAuthors(pattern).stream()
-			.map(row -> new AuthorCount((String) row[0], ((Number) row[1]).intValue()))
-			.toList();
+		return authorService.withActiveBooks(q);
 	}
 
 	/** Oldest and newest publication year among active books; both null when no book has a year. */
@@ -130,7 +120,7 @@ public class BookServiceImpl implements BookService {
 	@Transactional
 	@Override
 	public BookResponse changeTotalCopies(Long id, int totalCopies, Long adminId) {
-		// same per-book lock as the reservation queue
+		// same per-book lock as lending and returns
 		int before = books.findByIdForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)).getTotalCopies();
 		if (books.changeTotalCopies(id, totalCopies) == 0) {
 			throw notFoundOr(id, ErrorCode.INVENTORY_BELOW_IN_USE);
@@ -138,7 +128,6 @@ public class BookServiceImpl implements BookService {
 		if (before != totalCopies) {
 			inventoryEvents.save(new BookInventoryEvent(id, adminId, before, totalCopies, InventoryReason.ADJUSTED, Instant.now()));
 		}
-		events.publishEvent(new ShelfCopiesAdded(id));
 		return toResponse(find(id));
 	}
 
@@ -153,23 +142,6 @@ public class BookServiceImpl implements BookService {
 				page.getTotalPages());
 	}
 
-	/** Same rows as the admin table (at most {@value #EXPORT_LIMIT}), as CSV file content. */
-	@Transactional(readOnly = true)
-	@Override
-	public byte[] adminExportCsv(String q, List<Long> genreIds, BookAvailability availability, BookStatusFilter status, Sort sort) {
-		BookFilter filter = adminFilter(q, genreIds, availability, status);
-		List<AdminBookRow> rows = adminRows(
-				books.findAll(BookSpecifications.matching(filter, expandGenres(filter)), PageRequest.of(0, EXPORT_LIMIT, sort)).getContent());
-		DateTimeFormatter day = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(time.zone());
-		return Csv.toBytes(List.of("ID", "ISBN", "Tên sách", "Tác giả", "Thể loại", "Tổng số bản", "Còn trên kệ",
-				"Đang giữ", "Đang cho mượn", "Trạng thái", "Ngày tạo"),
-				rows.stream().map(r -> List.of(String.valueOf(r.getId()), r.getIsbn() == null ? "" : r.getIsbn(), r.getTitle(), r.getAuthor(),
-						String.join(", ", r.getGenres()), String.valueOf(r.getTotalCopies()), String.valueOf(r.getAvailableCopies()),
-						String.valueOf(r.getOnHoldCopies()), String.valueOf(r.getBorrowedCopies()), r.isActive() ? "Đang hiện" : "Đã ẩn",
-						day.format(r.getCreatedAt()))));
-	}
-
-	static final int EXPORT_LIMIT = 5000;
 
 	// same filters as the public catalog, plus shown / hidden / both
 	private static BookFilter adminFilter(String q, List<Long> genreIds, BookAvailability availability, BookStatusFilter status) {
@@ -178,7 +150,7 @@ public class BookServiceImpl implements BookService {
 			case HIDDEN -> false;
 			case ALL -> null;
 		};
-		return new BookFilter(q, genreIds, null, availability, null, null, null, active);
+		return new BookFilter(q, genreIds, null, availability, null, null, active);
 	}
 
 	// one query for every genre name on the page
@@ -188,7 +160,7 @@ public class BookServiceImpl implements BookService {
 			.collect(Collectors.toMap(GenreResponse::getId, GenreResponse::getName));
 		return list.stream().map(b -> new AdminBookRow(b.getId(), b.getIsbn(), b.getTitle(), b.getAuthor(), b.getCoverUrl(),
 				b.getGenreIds().stream().map(names::get).filter(Objects::nonNull).sorted().toList(), b.getTotalCopies(),
-				b.getAvailableCopies(), b.getOnHoldCopies(), b.getBorrowedCopies(), b.isActive(), b.getCreatedAt())).toList();
+				b.getAvailableCopies(), b.getBorrowedCopies(), b.isActive(), b.getCreatedAt())).toList();
 	}
 
 	private Set<Long> expandGenres(BookFilter filter) {
@@ -218,7 +190,6 @@ public class BookServiceImpl implements BookService {
 		if (books.activate(id) == 0) {
 			throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
 		}
-		events.publishEvent(new ShelfCopiesAdded(id));
 		return toResponse(find(id));
 	}
 
@@ -226,14 +197,19 @@ public class BookServiceImpl implements BookService {
 		if (genreService.findAllById(request.getGenreIds()).size() != request.getGenreIds().size()) {
 			throw new BusinessException(ErrorCode.GENRE_NOT_FOUND);
 		}
-		book.updateDetails(Isbn.normalize(request.getIsbn()), request.getTitle(), request.getAuthor(), request.getPublisher(),
-				request.getPublishedYear(), request.getLanguage(), request.getDescription(), request.getCoverUrl(), request.getGenreIds());
 		try {
+			book.updateDetails(Isbn.normalize(request.getIsbn()), request.getTitle(), authorService.findOrCreate(request.getAuthors()),
+					request.getPublisher(), request.getPublishedYear(), request.getLanguage(), request.getDescription(),
+					request.getCoverUrl(), request.getGenreIds());
 			return toResponse(books.saveAndFlush(book));
 		}
 		catch (DataIntegrityViolationException ex) {
 			// the DB constraints are the source of truth; the message names the one that fired
 			String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
+			if (cause.contains("uk_authors_name")) {
+				// another request added the same new author at the same moment: retrying finds it
+				throw new BusinessException(ErrorCode.CONCURRENT_UPDATE);
+			}
 			throw new BusinessException(cause.contains("uk_books_isbn") ? ErrorCode.BOOK_ISBN_TAKEN : ErrorCode.GENRE_NOT_FOUND);
 		}
 	}
@@ -251,7 +227,7 @@ public class BookServiceImpl implements BookService {
 		List<GenreResponse> genres = genreService.findAllById(book.getGenreIds());
 		BookResponse response = modelMapper.map(book, BookResponse.class);
 		response.setGenres(genres);
-		response.setWaitingCount(books.countWaiting(book.getId()));
+		response.setAuthors(authorService.findAllById(book.getAuthorIds()));
 		return response;
 	}
 

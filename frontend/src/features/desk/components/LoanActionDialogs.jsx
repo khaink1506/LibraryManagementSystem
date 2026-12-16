@@ -14,7 +14,7 @@ import { useApiData } from '../../../api/useApiData'
 import Avatar from '../../../components/Avatar'
 import StatusChip from '../../../components/StatusChip'
 import BookCover from '../../catalog/components/BookCover'
-import { formatDate, formatMoney } from '../../membership/format'
+import { formatDate, formatMoney } from '../../../lib/format'
 import { addDays, daysBetween, formatDay, isoDay, loanStatus, RETURN_CONDITIONS } from '../loanFormat'
 
 // the book + reader line at the top of every loan dialog; row is a DeskLoanRow
@@ -103,23 +103,23 @@ export function ReturnLoanDialog({ row, onClose, onDone }) {
   )
 }
 
-// renewal follows the plan: + loanPeriodDays from the current due date, within maxRenewals
+// renewal follows the lending limits: + periodDays from the current due date, within maxRenewals
 export function RenewLoanDialog({ row, onClose, onDone }) {
   const { loan } = row
   const load = useCallback(() => loanApi.member(loan.userId), [loan.userId])
   const member = useApiData(load)
   const { busy, error, submit } = useSubmit(() => loanApi.renewAtDesk(loan.id), onDone)
-  const plan = member.data?.plan
-  const used = loan.renewCount >= (plan?.maxRenewals ?? Infinity)
+  const limits = member.data?.limits
+  const used = loan.renewCount >= (limits?.maxRenewals ?? Infinity)
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Gia hạn</DialogTitle>
       <DialogContent className="flex flex-col gap-4">
         <LoanHeader row={row} />
-        {!plan && !member.error && <div className="skeleton h-14" aria-hidden="true" />}
+        {!limits && !member.error && <div className="skeleton h-14" aria-hidden="true" />}
         {member.error && <Alert severity="error">{member.error.message}</Alert>}
-        {plan && (
+        {limits && (
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <dt className="text-muted">Hạn hiện tại</dt>
@@ -127,20 +127,19 @@ export function RenewLoanDialog({ row, onClose, onDone }) {
             </div>
             <div>
               <dt className="text-muted">Hạn mới</dt>
-              <dd className="font-semibold text-accent">{formatDay(addDays(loan.dueDate, plan.loanPeriodDays))}</dd>
+              <dd className="font-semibold text-accent">{formatDay(addDays(loan.dueDate, limits.periodDays))}</dd>
             </div>
             <div className="col-span-2 text-muted">
-              Gia hạn lần {loan.renewCount + 1}/{plan.maxRenewals}, thêm {plan.loanPeriodDays} ngày theo gói {plan.name}.
+              Gia hạn lần {loan.renewCount + 1}/{limits.maxRenewals}, thêm {limits.periodDays} ngày.
             </div>
           </dl>
         )}
-        {used && <Alert severity="error">Đã dùng hết {plan.maxRenewals} lần gia hạn của gói.</Alert>}
-        {loan.renewBlockedByQueue && <Alert severity="error">Có bạn đọc đang chờ cuốn này nên không thể gia hạn.</Alert>}
+        {used && <Alert severity="error">Đã dùng hết {limits.maxRenewals} lần gia hạn.</Alert>}
         {error && <Alert severity="error">{error.message}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Hủy</Button>
-        <Button variant="contained" onClick={submit} disabled={!plan || used || loan.renewBlockedByQueue || busy}>
+        <Button variant="contained" onClick={submit} disabled={!limits || used || busy}>
           Gia hạn
         </Button>
       </DialogActions>

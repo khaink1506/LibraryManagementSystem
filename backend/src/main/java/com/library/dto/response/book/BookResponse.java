@@ -1,6 +1,5 @@
 package com.library.dto.response.book;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 import lombok.AllArgsConstructor;
@@ -24,13 +23,11 @@ public class BookResponse {
 	private String description;
 	private String coverUrl;
 	private List<GenreResponse> genres;
+	// in display order; "author" above is the same names as one text
+	private List<AuthorResponse> authors;
 	private int totalCopies;
 	private int availableCopies;
-	private int onHoldCopies;
 	private int borrowedCopies;
 	private boolean active;
-	private BigDecimal avgRating;
-	private int reviewCount;
-	private int waitingCount;
 
 }

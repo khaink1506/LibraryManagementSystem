@@ -20,7 +20,7 @@ public class MeFineController {
 
 	@GetMapping
 	ApiResponse<MyFinesResponse> mine(@AuthenticationPrincipal Long userId) {
-		return ApiResponse.ok(fineService.myFines(userId));
+		return ApiResponse.success(fineService.myFines(userId));
 	}
 
 }

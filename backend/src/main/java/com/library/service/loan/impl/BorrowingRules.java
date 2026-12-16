@@ -1,6 +1,6 @@
 package com.library.service.loan.impl;
 
-import com.library.dto.response.membership.PlanResponse;
+import com.library.config.LoanProperties;
 import com.library.enums.LoanStatus;
 import com.library.exception.BusinessException;
 import com.library.exception.ErrorCode;
@@ -10,8 +10,7 @@ import com.library.util.LibraryTime;
 import org.springframework.stereotype.Component;
 
 /**
- * Read-only eligibility checks shared by lending and reservations. Kept apart from LoanService so the reservation
- * module can use them without the two services depending on each other.
+ * Read-only eligibility checks for lending.
  */
 @Component
 public class BorrowingRules {
@@ -19,14 +18,16 @@ public class BorrowingRules {
 	private final LoanRepository loans;
 	private final LibraryTime time;
 	private final FineService fineService;
+	private final LoanProperties limits;
 
-	public BorrowingRules(LoanRepository loans, LibraryTime time, FineService fineService) {
+	public BorrowingRules(LoanRepository loans, LibraryTime time, FineService fineService, LoanProperties limits) {
 		this.loans = loans;
 		this.time = time;
 		this.fineService = fineService;
+		this.limits = limits;
 	}
 
-	/** Overdue books and unpaid fines above the policy threshold both block new loans and reservations. */
+	/** Overdue books and unpaid fines above the policy threshold both block new loans. */
 	public void assertInGoodStanding(Long userId) {
 		assertNoOverdueLoans(userId);
 		fineService.assertBelowBlockThreshold(userId);
@@ -45,9 +46,8 @@ public class BorrowingRules {
 		}
 	}
 
-	/** After a downgrade, books already lent stay lent; only new loans are blocked until the count drops. */
-	public void assertLoanSlotFree(Long userId, PlanResponse plan) {
-		if (loans.countByUserIdAndStatus(userId, LoanStatus.ACTIVE) >= plan.getMaxActiveLoans()) {
+	public void assertLoanSlotFree(Long userId) {
+		if (loans.countByUserIdAndStatus(userId, LoanStatus.ACTIVE) >= limits.getMaxActive()) {
 			throw new BusinessException(ErrorCode.LOAN_LIMIT_REACHED);
 		}
 	}

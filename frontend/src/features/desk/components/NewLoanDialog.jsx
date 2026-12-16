@@ -14,7 +14,7 @@ import { loanApi } from '../../../api/loanApi'
 import Avatar from '../../../components/Avatar'
 import StatusChip from '../../../components/StatusChip'
 import BookCover from '../../catalog/components/BookCover'
-import { formatMoney } from '../../membership/format'
+import { formatMoney } from '../../../lib/format'
 import { addDays, formatDay, isoDay } from '../loanFormat'
 
 const searchMembers = (q) => loanApi.searchMembers({ q, size: 8 }).then((page) => page.content)
@@ -77,17 +77,15 @@ export default function NewLoanDialog({ onClose, onCreated }) {
     }
   }
 
-  const plan = summary?.plan
+  const limits = summary?.limits
   const activeCount = summary?.activeLoans.length ?? 0
-  const atLimit = plan && activeCount >= plan.maxActiveLoans
+  const atLimit = limits && activeCount >= limits.maxActive
   const hasOverdue = summary?.activeLoans.some((loan) => loan.overdue)
   const blockedByFines = summary?.fines.blocked
   const unpaid = summary?.fines.unpaidTotalMinor ?? 0
   const borrowingIds = new Set(summary?.activeLoans.map((loan) => loan.bookId))
-  // a copy held for this reader can be lent even when the shelf is empty
-  const heldIds = new Set(summary?.openReservations.filter((r) => r.status === 'READY').map((r) => r.bookId))
   const blocked = atLimit || hasOverdue || blockedByFines
-  const dueDate = plan ? addDays(today, plan.loanPeriodDays) : null
+  const dueDate = limits ? addDays(today, limits.periodDays) : null
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
@@ -122,11 +120,10 @@ export default function NewLoanDialog({ onClose, onCreated }) {
         {member && !summary && !error && <div className="skeleton h-16" aria-hidden="true" />}
         {summary && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border border-line bg-surface-2/60 p-3 text-sm">
-            <StatusChip tone="sky">Gói {plan.name}</StatusChip>
             <span>
               Đang mượn{' '}
               <strong className={`tabular ${atLimit ? 'text-[#d92d20] dark:text-[#f97066]' : ''}`}>
-                {activeCount}/{plan.maxActiveLoans}
+                {activeCount}/{limits.maxActive}
               </strong>
             </span>
             <span>
@@ -134,7 +131,7 @@ export default function NewLoanDialog({ onClose, onCreated }) {
             </span>
           </div>
         )}
-        {atLimit && <Alert severity="error">Bạn đọc đã mượn đủ {plan.maxActiveLoans} cuốn theo gói {plan.name}. Cần trả bớt trước khi mượn thêm.</Alert>}
+        {atLimit && <Alert severity="error">Bạn đọc đã mượn đủ {limits.maxActive} cuốn. Cần trả bớt trước khi mượn thêm.</Alert>}
         {hasOverdue && <Alert severity="error">Bạn đọc đang có sách quá hạn, phải trả trước khi mượn tiếp.</Alert>}
         {blockedByFines && (
           <Alert severity="error">
@@ -153,7 +150,7 @@ export default function NewLoanDialog({ onClose, onCreated }) {
           filterOptions={(options) => options}
           getOptionLabel={(option) => option.title}
           isOptionEqualToValue={(a, b) => a.id === b.id}
-          getOptionDisabled={(option) => borrowingIds.has(option.id) || (option.availableCopies === 0 && !heldIds.has(option.id))}
+          getOptionDisabled={(option) => borrowingIds.has(option.id) || option.availableCopies === 0}
           noOptionsText="Không tìm thấy sách"
           loadingText="Đang tìm..."
           disabled={!summary || blocked}
@@ -167,8 +164,6 @@ export default function NewLoanDialog({ onClose, onCreated }) {
                 </span>
                 {borrowingIds.has(option.id) ? (
                   <StatusChip tone="neutral">Đang mượn</StatusChip>
-                ) : heldIds.has(option.id) ? (
-                  <StatusChip tone="green">Đang giữ cho bạn đọc</StatusChip>
                 ) : (
                   <StatusChip tone={option.availableCopies > 0 ? 'green' : 'red'}>Còn {option.availableCopies} cuốn</StatusChip>
                 )}
@@ -182,7 +177,7 @@ export default function NewLoanDialog({ onClose, onCreated }) {
           <p className="flex items-center gap-2 text-sm">
             <CalendarCheck size={16} className="text-accent" aria-hidden="true" />
             Hạn trả: <strong>{formatDay(dueDate)}</strong>
-            <span className="text-muted">({plan.loanPeriodDays} ngày theo gói {plan.name})</span>
+            <span className="text-muted">({limits.periodDays} ngày)</span>
           </p>
         )}
         {error && <Alert severity="error">{error.message}</Alert>}

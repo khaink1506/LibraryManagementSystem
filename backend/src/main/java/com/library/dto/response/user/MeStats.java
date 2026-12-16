@@ -5,7 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
-// booksRead: loans returned; reviewsWritten: reviews of the reader
+// booksRead: loans returned
 @Getter
 @Setter
 @NoArgsConstructor
@@ -13,5 +13,4 @@ import lombok.NoArgsConstructor;
 public class MeStats {
 
 	private long booksRead;
-	private long reviewsWritten;
 }

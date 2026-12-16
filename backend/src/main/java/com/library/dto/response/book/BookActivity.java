@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** The admin book drawer: inventory history, current borrowers, reservation queue. */
+/** The admin book drawer: inventory history and current borrowers. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,7 +18,6 @@ public class BookActivity {
 
 	private List<InventoryEntry> inventory;
 	private List<Borrower> borrowers;
-	private List<QueueEntry> queue;
 
 	@Getter
 	@Setter
@@ -45,21 +44,6 @@ public class BookActivity {
 		private Instant borrowedAt;
 		private LocalDate dueDate;
 		private boolean overdue;
-	}
-
-	/** position is set for WAITING entries only (1 = next); READY ones are already held at the desk. */
-	@Getter
-	@Setter
-	@NoArgsConstructor
-	@AllArgsConstructor
-	public static class QueueEntry {
-
-		private Long reservationId;
-		private String userName;
-		private String status;
-		private Integer position;
-		private Instant queuedAt;
-		private Instant holdExpiresAt;
 	}
 
 }

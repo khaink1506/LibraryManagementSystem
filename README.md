@@ -1,6 +1,6 @@
 # Hệ thống quản lý thư viện
 
-Đồ án web quản lý thư viện: bạn đọc tìm, đặt mượn và đánh giá sách online; thủ thư giao/nhận sách tại quầy; admin quản lý danh mục, gói thành viên, phạt, thanh toán, kiểm duyệt đánh giá và xem thống kê.
+Đồ án web quản lý thư viện: bạn đọc tra cứu sách online; thủ thư cho mượn/nhận trả sách tại quầy; admin quản lý danh mục và phạt.
 
 - **Backend:** Java 17, Spring Boot 4.0, Spring Security (JWT), Spring Data JPA, Flyway, MySQL 8.4
 - **Frontend:** React 19 + Vite 8, Redux Toolkit, React Router, MUI, Tailwind CSS 4
@@ -22,12 +22,12 @@
 
 | Vai trò | Chức năng |
 |---|---|
-| Khách | Xem danh mục, tìm theo tên/tác giả/ISBN, lọc theo thể loại, xem chi tiết và đánh giá sách, xem gói thành viên |
-| Bạn đọc (MEMBER) | Đăng ký/đăng nhập; đặt mượn (xếp hàng khi hết sách); xem và tự gia hạn sách đang mượn; xem và trả phạt online; mua gói thành viên; viết đánh giá sau khi đã trả sách, bình chọn "hữu ích", báo cáo đánh giá vi phạm; danh sách yêu thích |
-| Thủ thư (LIBRARIAN) | **Quầy thủ thư**: tìm bạn đọc, giao sách, nhận trả, gia hạn, kệ sách đang giữ. **Mượn / Trả**: danh sách mọi lượt mượn theo tab, cho mượn, nhận trả kèm tình trạng sách (Tốt/Hư hỏng/Mất) và xem trước tiền phạt. **Đặt trước**: hàng chờ theo từng sách, đổi thứ tự, nhắc nhận sách, chuyển thành lượt mượn |
-| Quản trị (ADMIN) | Mọi quyền của thủ thư; dashboard thống kê; sách và tồn kho; cây thể loại (kéo-thả); người dùng (vai trò, khóa tài khoản, xem lượt mượn/phạt/thanh toán); gói thành viên và các lượt đăng ký; phạt (thu tiền tại quầy, miễn phạt, quy tắc phạt); danh sách thanh toán và xuất CSV; kiểm duyệt đánh giá; cài đặt chính sách |
+| Khách | Xem danh mục, tìm theo tên/tác giả/ISBN, lọc theo thể loại, xem chi tiết sách |
+| Bạn đọc (MEMBER) | Đăng ký/đăng nhập; xem và tự gia hạn sách đang mượn; xem tiền phạt (trả tại quầy) |
+| Thủ thư (LIBRARIAN) | **Quầy thủ thư**: tìm bạn đọc, cho mượn, nhận trả, gia hạn. **Mượn / Trả**: danh sách mọi lượt mượn theo tab, cho mượn, nhận trả kèm tình trạng sách (Tốt/Hư hỏng/Mất) và xem trước tiền phạt. |
+| Quản trị (ADMIN) | Mọi quyền của thủ thư; sách và tồn kho; cây thể loại (kéo-thả); người dùng (vai trò, khóa tài khoản, xem lượt mượn/phạt); phạt (thu tiền tại quầy, miễn phạt, quy tắc phạt); cài đặt chính sách |
 
-Thanh toán dùng **cổng giả lập** (không có tiền thật, không có Razorpay hay webhook). Kết quả trả về ngay: thành công hoặc thất bại.
+Mọi bạn đọc có cùng giới hạn mượn, đặt bằng biến môi trường `LOAN_MAX_ACTIVE`, `LOAN_PERIOD_DAYS`, `LOAN_MAX_RENEWALS`. Tiền phạt chỉ thu tại quầy.
 
 ## Yêu cầu phần mềm
 
@@ -163,13 +163,9 @@ cd frontend && npm run lint && npm run build
 
 **Thủ thư.** Đăng ký một tài khoản bình thường, rồi đăng nhập admin → **Người dùng** → bấm biểu tượng *Đổi vai trò* trên dòng người đó → tab **Hồ sơ** → chọn vai trò *Thủ thư* → **Lưu**. Vai trò mới có hiệu lực khi người đó đăng nhập lại (hoặc tối đa sau 15 phút).
 
-**Bạn đọc.** Tự đăng ký ở trang đăng nhập. Tài khoản mới tự nhận gói FREE.
+**Bạn đọc.** Tự đăng ký ở trang đăng nhập.
 
-**Thanh toán giả lập** (trả phạt, mua gói):
-- Thẻ có 4 số cuối **`0002`** luôn bị **từ chối**, dùng để thử trường hợp thất bại.
-- Mọi thẻ khác, ví điện tử và chuyển khoản đều **thành công**.
-
-**Gợi ý thử một vòng nghiệp vụ:** admin thêm sách → bạn đọc đặt mượn → thủ thư giao sách ở **Mượn / Trả** → để quá hạn rồi nhận trả → phạt được tạo → bạn đọc trả phạt online, hoặc admin **Ghi nhận** thanh toán tại quầy → xem lại ở **Thanh toán**.
+**Gợi ý thử một vòng nghiệp vụ:** admin thêm sách → thủ thư cho bạn đọc mượn ở **Mượn / Trả** → để quá hạn rồi nhận trả → phạt được tạo → admin **Ghi nhận** tiền phạt thu tại quầy ở trang **Phạt**.
 
 ## Biến môi trường
 
@@ -184,6 +180,9 @@ cd frontend && npm run lint && npm run build
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Lần chạy đầu | Tài khoản admin đầu tiên (mật khẩu 8 ký tự đến 72 byte) |
 | `APP_PORT` | Không | Cổng của app ở Cách 1 (mặc định 8081) |
 | `UPLOADS_DIR` | Không | Thư mục lưu ảnh đại diện và ảnh bìa (mặc định `uploads`, tính từ thư mục chạy backend) |
+| `LOAN_MAX_ACTIVE` | Không | Số sách một bạn đọc được mượn cùng lúc (mặc định 2) |
+| `LOAN_PERIOD_DAYS` | Không | Số ngày mỗi lần mượn, cũng là số ngày mỗi lần gia hạn cộng thêm (mặc định 14) |
+| `LOAN_MAX_RENEWALS` | Không | Số lần gia hạn tối đa mỗi lượt mượn (mặc định 1) |
 
 Thời gian trong DB luôn lưu theo **UTC**. "Hôm nay", hạn trả và tiền phạt được tính theo múi giờ thư viện **`Asia/Ho_Chi_Minh`** (mặc định của `app.zone` trong code).
 
@@ -212,15 +211,15 @@ docs/DESIGN.md                       thiết kế: ERD, quy tắc nghiệp vụ,
 
 backend/
   src/main/java/com/library/         mỗi tính năng một package:
-                                     auth, user, genre, book, membership, policy, reservation,
-                                     loan, fine, payment, review, wishlist, analytics, common
+                                     auth, user, genre, book, policy,
+                                     loan, fine, payment, common
   src/main/resources/application.yml cấu hình Spring (đọc giá trị từ .env)
   src/main/resources/db/migration/   migration Flyway V1 → V23 (chỉ thêm file mới, không sửa file cũ)
 
 frontend/
   src/api/                           hàm gọi API theo module
   src/features/                      trang và component theo tính năng
-                                     (admin, desk, catalog, loans, fines, reviews, ...)
+                                     (admin, desk, catalog, loans, fines, ...)
   src/components/                    component dùng chung (bảng, layout, menu, ...)
   vite.config.js                     chuyển tiếp /api sang backend khi chạy dev
 ```

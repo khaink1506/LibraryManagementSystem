@@ -7,7 +7,7 @@ import Slider from '@mui/material/Slider'
 import TextField from '@mui/material/TextField'
 import { useEffect, useState } from 'react'
 import { bookApi } from '../../../../api/bookApi'
-import { AVAILABILITY, RATINGS } from '../../catalogFilters'
+import { AVAILABILITY } from '../../catalogFilters'
 import GenreFilterTree from './GenreFilterTree'
 
 function Section({ title, children }) {
@@ -115,10 +115,6 @@ export default function FilterPanel({ draft, onChange, tree, yearRange, onApply,
 
       <Section title="Tình trạng">
         <Radios label="Tình trạng" value={draft.availability} options={AVAILABILITY} onChange={(availability) => update({ availability })} />
-      </Section>
-
-      <Section title="Đánh giá">
-        <Radios label="Đánh giá" value={draft.minRating} options={RATINGS} onChange={(minRating) => update({ minRating })} />
       </Section>
 
       {hasYears && (

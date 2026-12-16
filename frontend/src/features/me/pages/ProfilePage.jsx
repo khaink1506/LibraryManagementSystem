@@ -5,49 +5,27 @@ import Switch from '@mui/material/Switch'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import TextField from '@mui/material/TextField'
-import {
-  ArrowRight,
-  BookCheck,
-  BookMarked,
-  CalendarClock,
-  CalendarDays,
-  Camera,
-  FileText,
-  Infinity as InfinityIcon,
-  MessageSquareText,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react'
+import { BookCheck, Camera } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { authApi } from '../../../api/authApi'
 import { toApiError } from '../../../api/errors'
-import { membershipApi } from '../../../api/membershipApi'
 import { useApiData } from '../../../api/useApiData'
 import Avatar from '../../../components/Avatar'
-import DataTable, { TableSkeleton } from '../../../components/DataTable'
 import PageHeader from '../../../components/PageHeader'
-import ProgressRing from '../../../components/ProgressRing'
-import StatusChip from '../../../components/StatusChip'
-import { EmptyState, ErrorState } from '../../../components/StatusStates'
 import { toast } from '../../../lib/toast'
 import PasswordField from '../../auth/components/PasswordField'
 import PasswordStrength from '../../auth/components/PasswordStrength'
 import { sessionRefreshed, userUpdated } from '../../auth/authSlice'
-import { formatDate, formatMoney, subscriptionProgress } from '../../membership/format'
-import { formatMethod } from '../../payments/methods'
 
 const TABS = [
   { value: 'info', label: 'Thông tin cá nhân' },
   { value: 'security', label: 'Bảo mật' },
-  { value: 'plan', label: 'Gói thành viên' },
-  { value: 'payments', label: 'Lịch sử thanh toán' },
   { value: 'notifications', label: 'Thông báo' },
 ]
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 const PHONE_PATTERN = /^(0|\+84)\d{9}$/
-const formatDateTime = (instant) => new Date(instant).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
 
 // errors of a failed save, keyed by field, or { _form: message } for a general one
 function errorsOf(apiError) {
@@ -98,7 +76,7 @@ function AvatarPicker({ user }) {
   )
 }
 
-function ProfileCard({ user, plan }) {
+function ProfileCard({ user }) {
   const stats = useApiData(authApi.stats)
   return (
     <section className="card flex flex-col items-center p-7 text-center lg:sticky lg:top-24">
@@ -106,11 +84,9 @@ function ProfileCard({ user, plan }) {
       <h2 className="mt-4 text-xl font-bold tracking-tight">{user.fullName}</h2>
       <p className="mt-0.5 text-sm break-all text-muted">{user.email}</p>
       <p className="mt-1 text-xs text-muted">Thành viên từ {formatDate(user.createdAt)}</p>
-      {plan && <span className="accent-gradient mt-4 rounded-full px-3 py-1 text-xs font-bold text-white shadow-soft">Gói {plan.name}</span>}
-      <dl className="mt-6 grid w-full grid-cols-2 gap-3">
+      <dl className="mt-6 grid w-full grid-cols-1 gap-3">
         {[
           { icon: BookCheck, label: 'Sách đã đọc', value: stats.data?.booksRead },
-          { icon: MessageSquareText, label: 'Đánh giá đã viết', value: stats.data?.reviewsWritten },
         ].map(({ icon: Icon, label, value }) => (
           <div key={label} className="rounded-control border border-line bg-surface-2/60 p-3.5">
             <Icon size={18} className="mx-auto text-accent" aria-hidden="true" />
@@ -182,20 +158,12 @@ function PersonalInfoTab({ user }) {
   )
 }
 
-function SecurityTab({ user }) {
+function SecurityTab() {
   const dispatch = useDispatch()
   const empty = { currentPassword: '', newPassword: '', confirmPassword: '' }
   const [form, setForm] = useState(empty)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
-
-  if (!user.hasPassword) {
-    return (
-      <Alert severity="info" icon={<ShieldCheck size={20} />} className="max-w-xl">
-        Bạn đăng nhập bằng Google nên tài khoản không có mật khẩu riêng. Hãy quản lý bảo mật trong tài khoản Google của bạn.
-      </Alert>
-    )
-  }
 
   async function save(event) {
     event.preventDefault()
@@ -253,106 +221,10 @@ function SecurityTab({ user }) {
   )
 }
 
-function SubscriptionSummary({ subscription }) {
-  const { plan } = subscription
-  const progress = subscriptionProgress(subscription)
-  const limits = [
-    { icon: BookMarked, value: plan.maxActiveLoans, label: 'cuốn mượn cùng lúc' },
-    { icon: CalendarDays, value: plan.loanPeriodDays, label: 'ngày mỗi lần mượn' },
-    { icon: RefreshCw, value: plan.maxRenewals, label: 'lần gia hạn' },
-    { icon: CalendarClock, value: plan.maxActiveReservations, label: 'cuốn đặt trước' },
-  ]
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-6">
-        {progress ? (
-          <ProgressRing value={progress.ratio} size={112} label={`Còn ${progress.daysLeft} ngày`}>
-            <span className="tabular text-2xl font-extrabold">{progress.daysLeft}</span>
-            <span className="text-[11px] text-muted">ngày còn lại</span>
-          </ProgressRing>
-        ) : (
-          <ProgressRing value={1} size={112} label="Không thời hạn">
-            <InfinityIcon size={26} className="text-accent" aria-hidden="true" />
-            <span className="text-[11px] text-muted">không thời hạn</span>
-          </ProgressRing>
-        )}
-        <div className="min-w-0">
-          <p className="text-sm text-muted">Gói hiện tại</p>
-          <p className="text-gradient text-[28px] leading-tight font-extrabold tracking-[-0.02em]">{plan.name}</p>
-          <p className="mt-1 text-sm text-muted">
-            Từ {formatDate(subscription.startsAt)} · Đến {formatDate(subscription.endsAt)}
-          </p>
-        </div>
-      </div>
-      <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {limits.map(({ icon: Icon, value, label }) => (
-          <li key={label} className="rounded-control border border-line bg-surface-2/60 p-3.5">
-            <Icon size={18} className="text-accent" aria-hidden="true" />
-            <p className="tabular mt-2 text-xl font-bold">{value}</p>
-            <p className="text-xs text-muted">{label}</p>
-          </li>
-        ))}
-      </ul>
-      <Button component={Link} to="/plans" variant="outlined" endIcon={<ArrowRight size={16} />} className="!mt-6">
-        {plan.defaultPlan ? 'Xem các gói nâng cấp' : 'Gia hạn hoặc đổi gói'}
-      </Button>
-    </>
-  )
-}
-
-function PaymentsTab() {
-  const payments = useApiData(authApi.payments)
-  if (payments.loading) return <TableSkeleton />
-  if (payments.error) return <ErrorState message={payments.error.message} onRetry={payments.reload} />
-  if (payments.data.length === 0) return <EmptyState icon={FileText} message="Bạn chưa có giao dịch thanh toán nào." />
-
-  const columns = [
-    { key: 'date', header: 'Thời gian', render: (p) => <span className="tabular">{formatDateTime(p.createdAt)}</span> },
-    {
-      key: 'what',
-      header: 'Nội dung',
-      render: (p) => (
-        <span>
-          <span className="block font-medium">{p.description}</span>
-          <span className="font-mono text-xs text-muted">{p.code}</span>
-        </span>
-      ),
-    },
-    { key: 'method', header: 'Phương thức', render: formatMethod },
-    { key: 'amount', header: 'Số tiền', align: 'right', render: (p) => <span className="tabular font-semibold">{formatMoney(p.amountMinor)}</span> },
-    {
-      key: 'status',
-      header: 'Trạng thái',
-      render: (p) => (p.status === 'SUCCEEDED' ? <StatusChip tone="green">Thành công</StatusChip> : <StatusChip tone="red">Thất bại</StatusChip>),
-    },
-  ]
-
-  return (
-    <>
-      <DataTable
-        caption="Lịch sử thanh toán"
-        columns={columns}
-        rows={payments.data}
-        rowKey={(p) => p.code}
-        actions={(p) =>
-          p.kind === 'FINE' &&
-          p.status === 'SUCCEEDED' && (
-            <Button component={Link} to={`/me/fines/receipts/${p.code}`} target="_blank" size="small" startIcon={<FileText size={15} />}>
-              Biên lai
-            </Button>
-          )
-        }
-      />
-      <p className="mt-3 text-xs text-muted">Hiển thị tối đa 50 giao dịch gần nhất.</p>
-    </>
-  )
-}
-
 function NotificationsTab({ user }) {
   const dispatch = useDispatch()
   const [saving, setSaving] = useState(false)
-  const settings = { dueReminders: user.notifyDueReminders, reservationReady: user.notifyReservationReady }
+  const settings = { dueReminders: user.notifyDueReminders }
 
   async function change(key, value) {
     setSaving(true)
@@ -367,7 +239,6 @@ function NotificationsTab({ user }) {
 
   const rows = [
     { key: 'dueReminders', title: 'Nhắc hạn trả', text: 'Chuông báo khi sách còn 3 ngày hoặc ít hơn đến hạn trả, và khi đã quá hạn.' },
-    { key: 'reservationReady', title: 'Sách đặt đã sẵn sàng', text: 'Chuông báo khi sách bạn đặt đang được giữ tại quầy, chờ bạn đến nhận.' },
   ]
 
   return (
@@ -399,13 +270,12 @@ export default function ProfilePage() {
   const user = useSelector((state) => state.auth.user)
   const [params, setParams] = useSearchParams()
   const tab = TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'info'
-  const subscription = useApiData(membershipApi.mySubscription)
 
   return (
     <div>
-      <PageHeader title="Hồ sơ của tôi" description="Thông tin tài khoản, bảo mật, gói thành viên và thông báo." />
+      <PageHeader title="Hồ sơ của tôi" description="Thông tin tài khoản, bảo mật và thông báo." />
       <div className="grid items-start gap-6 lg:grid-cols-[300px_1fr]">
-        <ProfileCard user={user} plan={subscription.data?.plan} />
+        <ProfileCard user={user} />
 
         <section className="card min-w-0 p-5 sm:p-7">
           <Tabs value={tab} onChange={(_, value) => setParams({ tab: value })} variant="scrollable" allowScrollButtonsMobile className="mb-7 border-b border-line">
@@ -415,16 +285,7 @@ export default function ProfilePage() {
           </Tabs>
           {/* key: the form starts from the saved values again after the user changes elsewhere */}
           {tab === 'info' && <PersonalInfoTab key={`${user.fullName}|${user.phone}|${user.address}`} user={user} />}
-          {tab === 'security' && <SecurityTab user={user} />}
-          {tab === 'plan' &&
-            (subscription.loading ? (
-              <div className="skeleton h-48" aria-hidden="true" />
-            ) : subscription.error ? (
-              <ErrorState message={subscription.error.message} onRetry={subscription.reload} />
-            ) : (
-              <SubscriptionSummary subscription={subscription.data} />
-            ))}
-          {tab === 'payments' && <PaymentsTab />}
+          {tab === 'security' && <SecurityTab />}
           {tab === 'notifications' && <NotificationsTab user={user} />}
         </section>
       </div>

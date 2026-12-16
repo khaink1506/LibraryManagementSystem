@@ -1,5 +1,6 @@
 package com.library.repository.loan;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,12 +19,6 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
 
 	long countByUserIdAndStatus(Long userId, LoanStatus status);
 
-	// [userId, bookId] pairs among these users and books with a returned loan (the review-after-return rule)
-	@Query("""
-			select distinct l.userId, l.bookId from Loan l
-			where l.status = com.library.enums.LoanStatus.RETURNED and l.userId in :userIds and l.bookId in :bookIds""")
-	List<Object[]> findReturnedPairs(@Param("userIds") java.util.Collection<Long> userIds,
-			@Param("bookIds") java.util.Collection<Long> bookIds);
 
 	// [userId, count] of books still out, for the readers among these ids who have any (admin user list)
 	@Query("""
@@ -47,5 +43,24 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
 
 	@Query("select l.userId from Loan l where l.id = :id")
 	Optional<Long> findUserIdById(@Param("id") Long id);
+
+	// books still out past their due date (FineAccrualJob, overdue reminders)
+	@Query("select l.id from Loan l where l.status = com.library.enums.LoanStatus.ACTIVE and l.dueDate < :today")
+	List<Long> findOverdueIds(@Param("today") LocalDate today);
+
+	@Query("select l.id from Loan l where l.status = com.library.enums.LoanStatus.ACTIVE and l.dueDate between :from and :to")
+	List<Long> findActiveIdsDueBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+	/**
+	 * Records a reminder email; returns 0 when this (loan, kind, day) was already recorded, so it is never sent twice.
+	 * INSERT IGNORE, not ON DUPLICATE KEY UPDATE: with Connector/J's default found-rows count the latter returns 1 for a
+	 * duplicate too.
+	 */
+	@Modifying
+	@Query(value = """
+			INSERT IGNORE INTO loan_email_reminders (loan_id, kind, reminder_date, created_at)
+			VALUES (:loanId, :kind, :day, :now)""", nativeQuery = true)
+	int markReminded(@Param("loanId") Long loanId, @Param("kind") String kind, @Param("day") LocalDate day,
+			@Param("now") Instant now);
 
 }

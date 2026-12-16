@@ -1,15 +1,18 @@
 package com.library.dto.request.book;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -19,7 +22,6 @@ import jakarta.validation.constraints.Size;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class BookRequest {
 
 	@Size(max = 20, message = "ISBN tối đa 20 ký tự")
@@ -29,9 +31,10 @@ public class BookRequest {
 	@Size(max = 255, message = "Tên sách tối đa 255 ký tự")
 	private String title;
 
-	@NotBlank(message = "Tác giả không được để trống")
-	@Size(max = 255, message = "Tác giả tối đa 255 ký tự")
-	private String author;
+	// names in display order; a name not in the author list yet is added to it (AuthorService.findOrCreate)
+	@NotEmpty(message = "Cần ít nhất một tác giả")
+	@Size(max = 20, message = "Tối đa 20 tác giả")
+	private List<@NotBlank(message = "Tên tác giả không được để trống") @Size(max = 255, message = "Tên tác giả tối đa 255 ký tự") String> authors = List.of();
 
 	@Size(max = 255, message = "Nhà xuất bản tối đa 255 ký tự")
 	private String publisher;
@@ -52,7 +55,7 @@ public class BookRequest {
 	@Pattern(regexp = "https?://\\S+|/api/covers/[0-9a-f]{32}\\.(jpg|png|webp)", message = "Ảnh bìa phải là đường dẫn http(s) hoặc ảnh đã tải lên")
 	private String coverUrl;
 
-	private Set<Long> genreIds;
+	private Set<Long> genreIds = Set.of(); // default for an absent field: the setter is not called then
 
 	@Min(value = 0, message = "Số bản không được âm")
 	@Max(value = 10000, message = "Số bản tối đa 10000")
@@ -68,9 +71,16 @@ public class BookRequest {
 		this.title = title;
 	}
 
-	public void setAuthor(String author) {
-		author = author == null ? null : author.strip();
-		this.author = author;
+	public void setAuthors(List<String> authors) {
+		// trimmed, inner runs of spaces collapsed, blank entries dropped
+		this.authors = authors == null ? List.of()
+				: authors.stream().filter(Objects::nonNull).map(name -> name.strip().replaceAll("\\s+", " ")).filter(name -> !name.isEmpty()).toList();
+	}
+
+	// books.author shows the names joined by ", " in a 255-character column
+	@AssertTrue(message = "Tên các tác giả cộng lại tối đa 255 ký tự")
+	boolean isAuthorsTextWithinLimit() {
+		return String.join(", ", authors).length() <= 255;
 	}
 
 	public void setPublisher(String publisher) {

@@ -13,7 +13,6 @@ import java.time.Instant;
 @AllArgsConstructor
 public class PolicyResponse {
 
-	private int holdPeriodDays;
 	private long finePerDayMinor;
 	private int fineGraceDays;
 	private long fineCapMinor;

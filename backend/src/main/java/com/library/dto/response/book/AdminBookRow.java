@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 
-// one row of the admin book table (and of the CSV export); borrowed = total - available - on hold
+// one row of the admin book table; borrowed = total - available
 @Getter
 @Setter
 @NoArgsConstructor
@@ -23,7 +23,6 @@ public class AdminBookRow {
 	private List<String> genres;
 	private int totalCopies;
 	private int availableCopies;
-	private int onHoldCopies;
 	private int borrowedCopies;
 	private boolean active;
 	private Instant createdAt;

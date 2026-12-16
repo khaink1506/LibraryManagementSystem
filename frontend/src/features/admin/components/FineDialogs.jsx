@@ -15,7 +15,7 @@ import { fineApi } from '../../../api/fineApi'
 import { useApiData } from '../../../api/useApiData'
 import StatusChip from '../../../components/StatusChip'
 import { METHOD_LABELS, fineStatus, formatDateTime, remainingOf } from '../../fines/payment'
-import { formatDate, formatMoney } from '../../membership/format'
+import { formatDate, formatMoney } from '../../../lib/format'
 
 // reader + book + amounts, at the top of every fine dialog
 function FineSummaryBox({ fine }) {

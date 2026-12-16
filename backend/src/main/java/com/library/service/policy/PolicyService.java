@@ -10,8 +10,6 @@ public interface PolicyService {
 
 	PolicyResponse update(PolicyRequest request, Long adminId);
 
-	int holdPeriodDays();
-
 	LibraryPolicy current();
 
 }

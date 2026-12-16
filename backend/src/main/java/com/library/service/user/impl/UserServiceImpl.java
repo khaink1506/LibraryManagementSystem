@@ -12,7 +12,6 @@ import com.library.enums.Role;
 import com.library.exception.BusinessException;
 import com.library.exception.ErrorCode;
 import com.library.repository.loan.LoanRepository;
-import com.library.repository.review.ReviewRepository;
 import com.library.repository.user.UserRepository;
 import com.library.service.common.ImageStorage;
 import com.library.service.user.UserService;
@@ -28,14 +27,12 @@ public class UserServiceImpl implements UserService {
 
 	private final UserRepository users;
 	private final LoanRepository loans;
-	private final ReviewRepository reviews;
 	private final ImageStorage images;
 
-	public UserServiceImpl(UserRepository users, LoanRepository loans, ReviewRepository reviews, ImageStorage images, ModelMapper modelMapper) {
+	public UserServiceImpl(UserRepository users, LoanRepository loans, ImageStorage images, ModelMapper modelMapper) {
 		this.modelMapper = modelMapper;
 		this.users = users;
 		this.loans = loans;
-		this.reviews = reviews;
 		this.images = images;
 	}
 
@@ -51,7 +48,7 @@ public class UserServiceImpl implements UserService {
 	@Override
 	public UserResponse updateNotifications(Long userId, NotificationSettings settings) {
 		User user = find(userId);
-		user.setNotifications(settings.getDueReminders(), settings.getReservationReady());
+		user.setNotifications(settings.getDueReminders());
 		return modelMapper.map(user, UserResponse.class);
 	}
 
@@ -70,7 +67,7 @@ public class UserServiceImpl implements UserService {
 	@Transactional(readOnly = true)
 	@Override
 	public MeStats stats(Long userId) {
-		return new MeStats(loans.countByUserIdAndStatus(userId, LoanStatus.RETURNED), reviews.countByUserId(userId));
+		return new MeStats(loans.countByUserIdAndStatus(userId, LoanStatus.RETURNED));
 	}
 
 	private User find(Long userId) {

@@ -21,9 +21,6 @@ public class LibraryPolicy {
 	private Byte id;
 
 	@Column(nullable = false)
-	private int holdPeriodDays;
-
-	@Column(nullable = false)
 	private long finePerDayMinor;
 
 	@Column(nullable = false)
@@ -45,18 +42,13 @@ public class LibraryPolicy {
 		// required by JPA
 	}
 
-	public void update(int holdPeriodDays, long finePerDayMinor, int fineGraceDays, long fineCapMinor,
+	public void update(long finePerDayMinor, int fineGraceDays, long fineCapMinor,
 			long borrowBlockThresholdMinor, Long updatedBy) {
-		this.holdPeriodDays = holdPeriodDays;
 		this.finePerDayMinor = finePerDayMinor;
 		this.fineGraceDays = fineGraceDays;
 		this.fineCapMinor = fineCapMinor;
 		this.borrowBlockThresholdMinor = borrowBlockThresholdMinor;
 		this.updatedBy = updatedBy;
-	}
-
-	public int getHoldPeriodDays() {
-		return holdPeriodDays;
 	}
 
 	public long getFinePerDayMinor() {

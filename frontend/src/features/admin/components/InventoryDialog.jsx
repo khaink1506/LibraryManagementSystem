@@ -9,12 +9,12 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { toApiError } from '../../../api/errors'
 
-// book: BookResponse (needs onHold/borrowed counts); onSubmit(totalCopies) returns a promise
+// book: BookResponse (needs the borrowed count); onSubmit(totalCopies) returns a promise
 export default function InventoryDialog({ book, onClose, onSubmit }) {
   const [total, setTotal] = useState(String(book.totalCopies))
   const [error, setError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const inUse = book.borrowedCopies + book.onHoldCopies
+  const inUse = book.borrowedCopies
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -34,7 +34,7 @@ export default function InventoryDialog({ book, onClose, onSubmit }) {
         <DialogTitle>Tồn kho: {book.title}</DialogTitle>
         <DialogContent className="flex flex-col gap-3">
           <Typography variant="body2" color="text.secondary">
-            Còn trên kệ: {book.availableCopies} · Đang giữ cho bạn đọc: {book.onHoldCopies} · Đang được mượn: {book.borrowedCopies}
+            Còn trên kệ: {book.availableCopies} · Đang được mượn: {book.borrowedCopies}
           </Typography>
           {error && <Alert severity="error">{error.fieldErrors.totalCopies ?? error.message}</Alert>}
           <TextField
@@ -44,7 +44,7 @@ export default function InventoryDialog({ book, onClose, onSubmit }) {
             margin="dense"
             value={total}
             onChange={(event) => setTotal(event.target.value)}
-            helperText={`Không được nhỏ hơn ${inUse} (số bản đang mượn + đang giữ)`}
+            helperText={`Không được nhỏ hơn ${inUse} (số bản đang mượn)`}
             slotProps={{ htmlInput: { min: inUse } }}
           />
         </DialogContent>

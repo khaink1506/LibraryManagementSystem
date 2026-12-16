@@ -18,6 +18,8 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
 
 	List<Fine> findByLoanIdIn(Collection<Long> loanIds);
 
+	Optional<Fine> findByLoanId(Long loanId);
+
 	// scalar read: tells which user row to lock before the fine itself is loaded
 	@Query("select f.userId from Fine f where f.id = :id")
 	Optional<Long> findUserIdById(@Param("id") Long id);

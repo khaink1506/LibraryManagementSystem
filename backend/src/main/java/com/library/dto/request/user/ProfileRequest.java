@@ -1,6 +1,5 @@
 package com.library.dto.request.user;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
@@ -13,7 +12,6 @@ import jakarta.validation.constraints.Size;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class ProfileRequest {
 
 	@NotBlank(message = "Họ tên không được để trống")
