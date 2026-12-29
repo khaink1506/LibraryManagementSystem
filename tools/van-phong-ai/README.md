@@ -15,7 +15,7 @@ npm test
 Cần Chrome hoặc Edge (File System Access API) và chạy qua `localhost` (secure context).
 Trình duyệt khác vẫn dùng được nút "Xem thử".
 
-Kéo để di chuyển, cuộn để zoom, bấm nhân vật để xem tên, vai trò, trạng thái.
+Kéo để di chuyển, cuộn để zoom, tên và trạng thái luôn hiện trên đầu nhân vật, bấm vào để xem thêm vai trò.
 
 ## Quy tắc đoán bước
 
