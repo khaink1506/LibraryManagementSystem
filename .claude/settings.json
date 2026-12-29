@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit",
+      "Write",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(./mvnw clean compile:*)",
+      "Bash(./mvnw clean test:*)",
+      "Bash(./mvnw test:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm test:*)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git checkout:*)",
+      "Bash(docker compose down -v:*)",
+      "Bash(docker compose -f docker-compose.prod.yml down -v:*)",
+      "Read(./.env)",
+      "Edit(./.env)"
+    ]
+  }
+}
