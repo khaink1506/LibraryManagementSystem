@@ -8,7 +8,7 @@ Ghi chú thêm: $ARGUMENTS
 
 Bạn là người điều phối. Chạy tuần tự, không tự làm thay subagent. Không xoá file trong `.handoff/`.
 
-0. Chạy `git status`. Nếu đang ở `main` hoặc `master`, dừng. Nếu thiếu `ke-hoach.md`, hoặc không có cả `danh-gia.md` lẫn `ket-qua-test.md` trong `.handoff/`, dừng và bảo tôi chạy `/ship` trước.
+0. Chạy `git status`. Nếu đang ở `main` hoặc `master`, dừng. Nếu thiếu `ke-hoach.md`, hoặc không có cả `danh-gia.md` lẫn `ket-qua-test.md` trong `.handoff/`, dừng và bảo tôi chạy `/doi-lam` trước.
 1. Gọi subagent `coder` ở chế độ sửa lại, kèm ghi chú thêm nếu có.
 2. Gọi subagent `tester` chạy lại. Nếu dòng đầu của `ket-qua-test.md` không phải `KET QUA: DAT`, dừng và báo nguyên nhân.
 3. Chạy `git add -N .` rồi `git diff > .handoff/diff.patch` để tạo lại diff mới.
