@@ -19,6 +19,10 @@ export default function UserLayout() {
   const { user, status } = useSelector((state) => state.auth)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  // the home hero has its own search form; the header's is hidden while that one is on screen
+  const [heroSearchVisible, setHeroSearchVisible] = useState(false)
+  // invisible (not hidden) keeps the layout slot and still drops the button from the tab order
+  const headerSearch = `transition-opacity duration-200 ${heroSearchVisible ? 'invisible opacity-0' : ''}`
   useCommandPaletteHotkey(setPaletteOpen)
   const isReader = hasRole(user, 'MEMBER')
 
@@ -40,7 +44,7 @@ export default function UserLayout() {
           </button>
           <Brand />
 
-          <div className="flex flex-1 justify-center px-4 max-md:hidden">
+          <div className={`flex flex-1 justify-center px-4 max-md:hidden ${headerSearch}`}>
             <SearchTrigger label="Tìm sách, tác giả, ISBN…" onClick={() => setPaletteOpen(true)} className="w-full max-w-md" />
           </div>
 
@@ -68,7 +72,7 @@ export default function UserLayout() {
           </nav>
 
           <div className="ml-auto flex items-center gap-1 sm:gap-1.5 md:ml-2">
-            <button type="button" className={`${ICON_BUTTON} md:hidden`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
+            <button type="button" className={`${ICON_BUTTON} md:hidden ${headerSearch}`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
               <Search size={19} aria-hidden="true" />
             </button>
             {isReader && <NotificationBell />}
@@ -95,7 +99,7 @@ export default function UserLayout() {
 
       {/* extra bottom padding on phones so the bottom nav never covers content */}
       <main id="main" className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-8 pb-28 sm:px-6 md:pb-16">
-        <PageTransition />
+        <PageTransition context={{ setHeroSearchVisible }} />
       </main>
 
       <Footer />

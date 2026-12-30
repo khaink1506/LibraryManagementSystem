@@ -1,8 +1,8 @@
 import Button from '@mui/material/Button'
 import { ArrowRight, Search } from 'lucide-react'
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useOutletContext } from 'react-router'
 import { SHORTCUT_LABEL } from '../../../../components/layout/hotkeys'
 import BookCover from '../BookCover'
 
@@ -66,6 +66,23 @@ function CoverStack({ books }) {
 export default function Hero({ books }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
+  const formRef = useRef(null)
+  const setVisible = useOutletContext()?.setHeroSearchVisible
+
+  // layout effect: hide the header search before first paint so it does not flash
+  useLayoutEffect(() => {
+    if (!setVisible) return
+    // header is h-16 (64px): the form counts as hidden once it slides under it
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+      rootMargin: '-64px 0px 0px 0px',
+    })
+    setVisible(true)
+    observer.observe(formRef.current)
+    return () => {
+      observer.disconnect()
+      setVisible(false)
+    }
+  }, [setVisible])
 
   return (
     <section className="relative isolate -mx-4 -mt-8 overflow-hidden px-4 pt-12 pb-16 sm:-mx-6 sm:px-6 lg:pt-20 lg:pb-24">
@@ -84,6 +101,7 @@ export default function Hero({ books }) {
           </p>
 
           <form
+            ref={formRef}
             role="search"
             className="card mt-8 flex max-w-xl items-center gap-3 !rounded-full p-2 pl-5 focus-within:ring-2 focus-within:ring-accent/40"
             onSubmit={(event) => {

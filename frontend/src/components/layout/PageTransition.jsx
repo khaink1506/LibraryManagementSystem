@@ -5,7 +5,7 @@ import { LoadingState } from '../StatusStates'
 
 // fades/slides each page in; MotionConfig in main.jsx turns this off for reduced-motion users.
 // Suspense covers the lazily loaded staff pages while their code downloads.
-export default function PageTransition() {
+export default function PageTransition({ context }) {
   const { pathname } = useLocation()
   return (
     <motion.div
@@ -15,7 +15,7 @@ export default function PageTransition() {
       transition={{ duration: 0.2, ease: 'easeOut' }}
     >
       <Suspense fallback={<LoadingState />}>
-        <Outlet />
+        <Outlet context={context} />
       </Suspense>
     </motion.div>
   )
