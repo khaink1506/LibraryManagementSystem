@@ -1,0 +1,573 @@
+// Home page refactor in a real headless browser (Edge/Chrome over the DevTools protocol), mocked API.
+// No extra packages: node:test + the installed Vite. Run: node --test test/*.test.mjs
+// Optional: BROWSER=<path to chromium>, SHOTS=<dir> to keep screenshots.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const BROWSER = [
+  process.env.BROWSER,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/chromium',
+].find((p) => p && existsSync(p))
+const work = mkdtempSync(join(tmpdir(), 'home-test-'))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// ---------- mock API ----------
+const book = (id) => ({
+  id,
+  title: id === 2 ? 'Một cuốn sách có tên rất dài '.repeat(5) : id === 3 ? 'Khôngcókhoảngtrắng'.repeat(6) : `Sách số ${id}`,
+  author: `Tác giả ${id}`,
+  coverUrl: id === 4 ? '/api/covers/broken.png' : null,
+  availableCopies: id % 3 === 0 ? 0 : 2,
+  totalCopies: 3,
+  loanCount: 100 - id,
+})
+const range = (from, n) => Array.from({ length: n }, (_, i) => book(from + i))
+const GENRES = ['Văn học', 'Khoa học viễn tưởng và giả tưởng cho thiếu nhi', 'Lịch sử', 'Kinh tế', 'Tâm lý', 'Nghệ thuật', 'Thơ', 'Du lịch', 'Tin học'].map(
+  (name, i) => ({ id: i + 1, name, bookCount: 90 - i, children: [] }),
+)
+
+let scenario
+let requests = []
+const DEFAULTS = { role: null, name: 'An', library: 30, popular: 6, genres: 9, loan: true, fail: [], slowMe: 0 }
+
+function answer(path, query) {
+  if (path === '/auth/refresh')
+    return scenario.role ? { accessToken: 't', user: { id: 1, fullName: scenario.name, role: scenario.role, email: 'a@example.com' } } : 401
+  if (scenario.fail.includes(path)) return 500
+  if (path === '/books/popular') return range(1, Math.min(scenario.popular, scenario.library))
+  if (path === '/books') {
+    const size = Number(query.get('size') ?? 12)
+    const content = range(1, Math.min(size, scenario.library))
+    return { content, page: 0, size, totalElements: scenario.library, totalPages: 1 }
+  }
+  if (path === '/books/authors') return []
+  if (path === '/books/year-range') return { min: 2000, max: 2026 }
+  if (/^\/books\/\d+$/.test(path)) return book(Number(path.split('/')[2]))
+  if (path === '/genres/tree') return GENRES.slice(0, scenario.genres)
+  if (path === '/me/loans/limits') return { maxActive: 2, periodDays: 14, maxRenewals: 1 }
+  if (path === '/me/loans') {
+    const loan = { id: 1, bookId: 1, bookTitle: 'Sách số 1', status: 'ACTIVE', borrowedAt: '2026-12-25T03:00:00Z', dueDate: '2027-01-08' }
+    return { content: scenario.loan ? [loan] : [] }
+  }
+  if (path === '/me/fines') return { unpaidTotalMinor: 0, fines: [] }
+  return 404
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://x')
+  if (url.pathname.startsWith('/api/')) {
+    requests.push(url.pathname.slice(4) + url.search)
+    const data = answer(url.pathname.slice(4), url.searchParams)
+    const status = typeof data === 'number' ? data : 200
+    const send = () => {
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(status === 200 ? { success: true, data } : { success: false, message: 'x' }))
+    }
+    // slowMe: delay for the reader panel calls only
+    const delay = url.pathname.startsWith('/api/me/') ? scenario.slowMe : 0
+    return delay ? setTimeout(send, delay) : send()
+  }
+  let file = join(work, 'dist', url.pathname)
+  if (!extname(file) || !existsSync(file)) file = join(work, 'dist', 'index.html')
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+  res.end(readFileSync(file))
+})
+
+// ---------- browser ----------
+let proc, ws, origin
+let seq = 0
+const pending = new Map()
+const pageErrors = []
+const cdp = (method, params = {}) =>
+  new Promise((resolve, reject) => {
+    pending.set(++seq, { resolve, reject })
+    ws.send(JSON.stringify({ id: seq, method, params }))
+  })
+
+async function evaluate(expression) {
+  const { result, exceptionDetails } = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+  return result.value
+}
+
+async function waitFor(expression, what = expression) {
+  for (let i = 0; i < 100; i++) {
+    if (await evaluate(expression).catch(() => false)) return
+    await sleep(50)
+  }
+  assert.fail(`timeout: ${what}`)
+}
+
+async function open(path = '/', { width = 1366, height = 768, touch = false, dark = false, ...data } = {}) {
+  await cdp('Page.navigate', { url: 'about:blank' })
+  scenario = { ...DEFAULTS, ...data }
+  requests = []
+  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch })
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: touch })
+  await cdp('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+    ],
+  })
+  await cdp('Page.navigate', { url: origin + path })
+  // loaded = session restored, no skeleton left
+  await waitFor(`!!document.querySelector('header [aria-label="Mở menu tài khoản"], header a[href="/register"]') && !document.querySelector('main .skeleton')`, `load ${path}`)
+  await evaluate('document.fonts.ready.then(() => true)')
+  await sleep(350)
+}
+
+async function shot(name) {
+  if (!process.env.SHOTS) return
+  mkdirSync(process.env.SHOTS, { recursive: true })
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png' })
+  writeFileSync(join(process.env.SHOTS, `${name}.png`), data, 'base64')
+}
+
+// visible header controls as rectangles
+const headerBoxes = () =>
+  evaluate(`[...document.querySelectorAll('header a, header button')]
+    .filter(e => e.checkVisibility({ visibilityProperty: true }))
+    .map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.textContent, left: r.left, right: r.right, height: r.height, width: r.width } })`)
+const cards = (id) => `document.querySelectorAll('section[aria-labelledby="${id}"] ul > li')`
+const columns = (id) => evaluate(`new Set([...${cards(id)}].map(e => e.offsetLeft)).size`)
+const subtitle = () => evaluate(`document.querySelector('#popular-title')?.nextElementSibling.textContent ?? null`)
+const headerSearchShown = () =>
+  evaluate(`[...document.querySelectorAll('header [aria-label="Mở tìm kiếm nhanh"]')].some(e => e.checkVisibility({ visibilityProperty: true }))`)
+const inViewport = (selector) =>
+  `(() => { const r = document.querySelector('${selector}')?.getBoundingClientRect(); return !!r && r.top >= 60 && r.top < innerHeight })()`
+
+before(async () => {
+  assert.ok(BROWSER, 'no Chromium browser found; set BROWSER=<path>')
+  await build({ root: ROOT, logLevel: 'error', build: { outDir: join(work, 'dist') } })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  origin = `http://127.0.0.1:${server.address().port}`
+  const profile = join(work, 'profile')
+  proc = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'])
+  const portFile = join(profile, 'DevToolsActivePort')
+  for (let i = 0; i < 200 && !existsSync(portFile); i++) await sleep(50)
+  await sleep(200)
+  const port = readFileSync(portFile, 'utf8').split('\n')[0]
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
+  ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve
+    ws.onerror = reject
+  })
+  ws.onmessage = ({ data }) => {
+    const message = JSON.parse(data)
+    if (message.method === 'Runtime.exceptionThrown') pageErrors.push(message.params.exceptionDetails.exception?.description)
+    const call = pending.get(message.id)
+    if (!call) return
+    pending.delete(message.id)
+    if (message.error) call.reject(new Error(message.error.message))
+    else call.resolve(message.result)
+  }
+  await cdp('Runtime.enable')
+  await cdp('Page.enable')
+})
+
+after(async () => {
+  if (ws?.readyState === 1) await cdp('Browser.close').catch(() => {})
+  ws?.close()
+  proc?.kill()
+  server.close()
+  await sleep(500)
+  rmSync(work, { recursive: true, force: true, maxRetries: 5 })
+})
+
+// ---------- normal flow ----------
+describe('luong dung', () => {
+  test('header: menu order, guest buttons, no loans icon', async () => {
+    await open('/')
+    assert.equal(await evaluate(`document.querySelectorAll('header').length`), 1)
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('header nav a')].map(a => a.textContent)`), ['Trang chủ', 'Kho sách', 'Thể loại', 'Hướng dẫn mượn'])
+    assert.equal(await evaluate(`!!document.querySelector('header a[href="/login"]') && !!document.querySelector('header a[href="/register"]')`), true)
+    assert.equal(await evaluate(`!!document.querySelector('header a[href="/me/loans"]')`), false)
+    await shot('guest-1366')
+  })
+
+  test('header: MEMBER gets loans icon, bell and account menu', async () => {
+    await open('/', { role: 'MEMBER' })
+    for (const sel of ['a[href="/me/loans"]', '[aria-label^="Thông báo"]', '[aria-label="Mở menu tài khoản"]'])
+      assert.equal(await evaluate(`!!document.querySelector('header ${sel}')?.checkVisibility()`), true, sel)
+    await shot('member-1366')
+  })
+
+  test('header search hidden over the hero, shown after scrolling, always shown elsewhere', async () => {
+    for (const width of [1366, 1100, 360]) {
+      await open('/', { width })
+      assert.equal(await headerSearchShown(), false, `top, ${width}`)
+      await evaluate('window.scrollTo(0, 700)')
+      await sleep(500)
+      assert.equal(await headerSearchShown(), true, `scrolled, ${width}`)
+    }
+    await open('/books')
+    assert.equal(await headerSearchShown(), true)
+  })
+
+  test('1366x768 guest: hero 360-460px and first book row is visible without scrolling', async () => {
+    await open('/')
+    const hero = await evaluate(`document.querySelector('main section').getBoundingClientRect().height`)
+    assert.ok(hero >= 360 && hero <= 460, `hero height ${hero}`)
+    const top = await evaluate(`${cards('new-title')}[0].getBoundingClientRect().top`)
+    assert.ok(top < 768, `first card top ${top}`)
+  })
+
+  // position is not enough: the card must also be painted (entrance animation may keep it at opacity 0)
+  test('1366x768 guest: the first book card is actually painted on first load', async () => {
+    await open('/')
+    await sleep(1500)
+    const opacity = await evaluate(`(() => { let o = 1; for (let e = ${cards('new-title')}[0]; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o })()`)
+    assert.ok(opacity > 0.9, `first card opacity ${opacity} while its top is inside the screen`)
+  })
+
+  for (const [label, loan] of [['with an active loan', true], ['without loans', false]]) {
+    test(`1366x768 MEMBER ${label}: first book row is visible without scrolling`, async () => {
+      await open('/', { role: 'MEMBER', loan })
+      await shot(`member-1366-loan-${loan}`)
+      const title = await evaluate(`document.querySelector('#new-title').getBoundingClientRect().top`)
+      const top = await evaluate(`${cards('new-title')}[0].getBoundingClientRect().top`)
+      assert.ok(top < 768, `row heading at y=${Math.round(title)}, first card at y=${Math.round(top)}, screen height 768`)
+    })
+  }
+
+  test('section order and shared max width', async () => {
+    await open('/', { width: 1600 })
+    assert.deepEqual(
+      await evaluate(`[...document.querySelectorAll('main nav[aria-label="Lọc nhanh"], main section[aria-labelledby]')].map(e => e.getAttribute('aria-labelledby') || 'chips')`),
+      ['chips', 'new-title', 'popular-title', 'genres-title', 'guide-title'],
+    )
+    const widths = await evaluate(`['header > div', 'main', 'footer > div'].map(s => document.querySelector(s).getBoundingClientRect().width)`)
+    assert.deepEqual(widths, [1280, 1280, 1280])
+  })
+
+  for (const [width, cols] of [[360, 2], [700, 3], [1024, 6], [1366, 6]]) {
+    test(`grids at ${width}px: ${cols} columns, 12 new + 6 popular cards, none cut off`, async () => {
+      await open('/', { width })
+      assert.equal(await evaluate(`${cards('new-title')}.length`), 12)
+      assert.equal(await evaluate(`${cards('popular-title')}.length`), 6)
+      assert.equal(await columns('new-title'), cols)
+      assert.equal(await columns('popular-title'), cols)
+      assert.equal(await evaluate(`[...${cards('new-title')}, ...${cards('popular-title')}].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth })`), true)
+    })
+  }
+
+  test('popular: enough books from the last 30 days, no padding request', async () => {
+    await open('/', { popular: 10 })
+    assert.equal(await evaluate(`${cards('popular-title')}.length`), 6)
+    assert.match(await subtitle(), /30 ngày/)
+    assert.equal(requests.some((r) => r.includes('loanCount')), false)
+  })
+
+  test('quick chips: targets, and clicking one filters the catalog', async () => {
+    await open('/')
+    const hrefs = await evaluate(`[...document.querySelectorAll('nav[aria-label="Lọc nhanh"] a')].map(a => a.getAttribute('href'))`)
+    assert.deepEqual(hrefs, ['/books', '/books?availability=AVAILABLE', '/books?sort=createdAt,desc', '/books?genreId=1', '/books?genreId=2', '/books?genreId=3', '/books?genreId=4'])
+    requests = []
+    await evaluate(`document.querySelector('a[href="/books?availability=AVAILABLE"]').click()`)
+    await waitFor(`location.pathname === '/books'`)
+    const sent = () => requests.some((r) => r.startsWith('/books?') && r.includes('availability=AVAILABLE'))
+    for (let i = 0; i < 100 && !sent(); i++) await sleep(50)
+    const state = await evaluate(`location.href + ' | ' + document.querySelector('main').textContent.slice(0, 200)`)
+    assert.ok(sent(), `after click: ${state} | requests: [${requests.join(' ')}]`)
+  })
+
+  for (const [text, id] of [['Thể loại', 'the-loai'], ['Hướng dẫn mượn', 'huong-dan-muon']]) {
+    test(`from /books, "${text}" opens home and scrolls to #${id}`, async () => {
+      await open('/books')
+      await evaluate(`[...document.querySelectorAll('header nav a')].find(a => a.textContent === '${text}').click()`)
+      await waitFor(inViewport(`#${id}`), `#${id} in viewport`)
+    })
+  }
+
+  test('drawer on phones has both section links', async () => {
+    await open('/', { width: 360, touch: true })
+    await evaluate(`document.querySelector('[aria-label="Mở menu"]').click()`)
+    await waitFor(`!!document.querySelector('nav[aria-label="Menu"]')`)
+    const hrefs = await evaluate(`[...document.querySelectorAll('nav[aria-label="Menu"] a')].map(a => a.getAttribute('href'))`)
+    assert.ok(hrefs.includes('/#the-loai') && hrefs.includes('/#huong-dan-muon'), hrefs.join(' '))
+    await evaluate(`document.querySelector('nav[aria-label="Menu"] a[href="/#huong-dan-muon"]').click()`)
+    await waitFor(inViewport('#huong-dan-muon'))
+  })
+
+  test('header and the /books filter panel stay sticky', async () => {
+    await open('/')
+    await evaluate('window.scrollTo(0, 900)')
+    await sleep(200)
+    assert.equal(await evaluate(`document.querySelector('header').getBoundingClientRect().top`), 0)
+    await open('/books', { height: 600, library: 60 })
+    await evaluate('window.scrollTo(0, 500)')
+    await sleep(200)
+    assert.equal(Math.round(await evaluate(`document.querySelector('main .sticky').getBoundingClientRect().top`)), 96)
+  })
+
+  test('card overlay: hidden by default, shown on keyboard focus and hover, never on touch', async () => {
+    const overlay = `${cards('new-title')}[0].querySelector('a[aria-label^="Xem chi tiết"]').parentElement`
+    await open('/')
+    assert.equal(await evaluate(`getComputedStyle(${overlay}).opacity`), '0')
+    await evaluate(`${cards('new-title')}[0].querySelector('a[aria-label^="Xem chi tiết"]').focus()`)
+    await waitFor(`getComputedStyle(${overlay}).opacity === '1'`, 'shown on focus')
+    await evaluate(`document.activeElement.blur(); ${cards('new-title')}[0].scrollIntoView({ block: 'center', behavior: 'instant' })`)
+    await sleep(200)
+    const at = await evaluate(`(() => { const r = ${cards('new-title')}[0].querySelector('a').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 } })()`)
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
+    await waitFor(`getComputedStyle(${overlay}).opacity === '1'`, 'shown on hover')
+    // the overlay does not steal clicks on the cover
+    assert.equal(await evaluate(`document.elementFromPoint(${at.x}, ${at.y}).closest('a')?.getAttribute('href')`), '/books/1')
+    await shot('hover-1366')
+    await open('/', { width: 360, touch: true })
+    assert.equal(await evaluate(`getComputedStyle(${overlay}).display`), 'none')
+  })
+
+  for (const dark of [false, true]) {
+    test(`genre tiles (${dark ? 'dark' : 'light'}): 8 tiles, names in text colour, max 2 lines`, async () => {
+      await open('/', { dark })
+      assert.equal(await evaluate(`${cards('genres-title')}.length`), 8)
+      assert.equal(await evaluate(`[...document.querySelectorAll('#the-loai li .text-fg')].every(e => getComputedStyle(e).color === getComputedStyle(document.body).color && e.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1)`), true)
+      await evaluate(`document.querySelector('#the-loai').scrollIntoView({ behavior: 'instant' })`)
+      await sleep(500)
+      await shot(`genres-${dark ? 'dark' : 'light'}`)
+    })
+  }
+})
+
+// ---------- edge cases ----------
+describe('truong hop bien', () => {
+  // overflow-x-clip hides overflow instead of showing a scrollbar, so measure every element
+  const offscreen = `[...document.querySelectorAll('header *, main *')]
+    .filter(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('.overflow-x-auto, .overflow-hidden, [aria-hidden="true"], .sr-only'))
+    .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) })
+    .map(e => e.tagName + ' ' + (e.textContent || e.getAttribute('aria-label') || '').slice(0, 30))`
+
+  for (const role of [null, 'MEMBER', 'LIBRARIAN', 'ADMIN']) {
+    test(`360px ${role ?? 'guest'}: header fully visible, nothing clipped or overlapping`, async () => {
+      await open('/', { width: 360, height: 740, touch: true, role, name: 'Nguyễn Thị Hoàng Phương Thảo '.repeat(3) })
+      await evaluate('window.scrollTo(0, 700)') // header search now takes part too
+      await sleep(500)
+      const boxes = (await headerBoxes()).sort((a, b) => a.left - b.left)
+      await shot(`header-360-${role ?? 'guest'}`)
+      for (const box of boxes) assert.ok(box.left >= 0 && box.right <= 360, `${box.name}: ${box.left}..${box.right}`)
+      boxes.slice(1).forEach((box, i) => assert.ok(box.left >= boxes[i].right - 0.5, `${box.name} overlaps ${boxes[i].name}`))
+      // not squeezed: the register button stays on one line, icon buttons keep their width
+      for (const box of boxes) assert.ok(box.height <= 44 && box.width >= 30, `${box.name}: ${box.width}x${box.height}`)
+      assert.deepEqual(await evaluate(offscreen), [])
+      assert.equal(await evaluate('document.documentElement.scrollWidth'), 360)
+    })
+  }
+
+  test('360px: chip strip scrolls inside itself', async () => {
+    await open('/', { width: 360, touch: true })
+    const [scroll, client] = await evaluate(`(() => { const u = document.querySelector('nav[aria-label="Lọc nhanh"] ul'); return [u.scrollWidth, u.clientWidth] })()`)
+    assert.ok(scroll > client && client <= 360, `${scroll}/${client}`)
+    await shot('home-360')
+  })
+
+  for (const width of [768, 1024, 1279, 1280]) {
+    test(`header at ${width}px with MEMBER and long name: fits, nothing overlaps`, async () => {
+      await open('/books', { width, role: 'MEMBER', name: 'Nguyễn Thị Hoàng Phương Thảo' })
+      const boxes = (await headerBoxes()).sort((a, b) => a.left - b.left)
+      await shot(`header-${width}`)
+      for (const box of boxes) assert.ok(box.right <= width && box.height <= 44, `${box.name}: right ${box.right}, h ${box.height}`)
+      boxes.slice(1).forEach((box, i) => assert.ok(box.left >= boxes[i].right - 0.5, `${box.name} overlaps ${boxes[i].name}`))
+    })
+  }
+
+  for (const popular of [0, 3, 5]) {
+    test(`popular returns ${popular}: padded to 6 unique books, subtitle changes`, async () => {
+      await open('/', { popular })
+      const titles = await evaluate(`[...${cards('popular-title')}].map(li => li.querySelector('a[href^="/books/"]').getAttribute('href'))`)
+      assert.equal(titles.length, 6)
+      assert.equal(new Set(titles).size, 6)
+      assert.equal(await subtitle(), 'Được bạn đọc mượn nhiều nhất.')
+    })
+  }
+
+  test('library with 4 books: 4 cards each, no fake ones, subtitle not claiming padding', async () => {
+    await open('/', { library: 4, popular: 4 })
+    assert.equal(await evaluate(`${cards('new-title')}.length`), 4)
+    assert.equal(await evaluate(`${cards('popular-title')}.length`), 4)
+    assert.match(await subtitle(), /30 ngày/)
+  })
+
+  test('empty library and no genres: sections hidden, fixed chips and guide remain', async () => {
+    await open('/', { library: 0, popular: 0, genres: 0 })
+    assert.equal(await evaluate(`!!document.querySelector('#new-title, #popular-title, #the-loai')`), false)
+    assert.equal(await evaluate(`document.querySelectorAll('nav[aria-label="Lọc nhanh"] a').length`), 3)
+    assert.equal(await evaluate(`document.querySelectorAll('#huong-dan-muon li').length`), 3)
+  })
+
+  test('2 genres: 2 genre chips', async () => {
+    await open('/', { genres: 2 })
+    assert.equal(await evaluate(`document.querySelectorAll('nav[aria-label="Lọc nhanh"] a').length`), 5)
+  })
+
+  test('broken cover image falls back to the generated cover', async () => {
+    await open('/')
+    await evaluate(`${cards('new-title')}[3].scrollIntoView({ behavior: 'instant' })`)
+    await waitFor(`!${cards('new-title')}[3].querySelector('img')`)
+  })
+
+  test('copy: no loan limits hard-coded and no online reservation wording', async () => {
+    await open('/')
+    const guide = await evaluate(`[...document.querySelectorAll('#huong-dan-muon h3, #huong-dan-muon p')].map(e => e.textContent).join(' ')`)
+    assert.doesNotMatch(guide, /\d/)
+    assert.doesNotMatch(await evaluate('document.body.textContent'), /đặt mượn|giữ chỗ|đặt trước|một cú nhấp/i)
+  })
+
+  test('copy, MEMBER without loans: no online reservation wording', async () => {
+    await open('/', { role: 'MEMBER', loan: false })
+    assert.doesNotMatch(await evaluate(`document.querySelector('main').textContent`), /đặt mượn|giữ chỗ|đặt trước/i)
+  })
+})
+
+// ---------- errors and access ----------
+describe('truong hop loi', () => {
+  test('popular fails: section hidden, rest of the page fine', async () => {
+    await open('/', { fail: ['/books/popular'] })
+    assert.equal(await evaluate(`!!document.querySelector('#popular-title')`), false)
+    assert.equal(await evaluate(`${cards('new-title')}.length`), 12)
+  })
+
+  test('every book API fails: hero, chips and guide still render', async () => {
+    pageErrors.length = 0
+    await open('/', { fail: ['/books', '/books/popular', '/genres/tree'] })
+    assert.equal(await evaluate(`!!document.querySelector('h1') && !!document.querySelector('#huong-dan-muon')`), true)
+    assert.equal(await evaluate(`!!document.querySelector('#new-title, #popular-title, #the-loai')`), false)
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('padding request fails: popular hidden', async () => {
+    await open('/', { popular: 2, fail: ['/books'] })
+    assert.equal(await evaluate(`!!document.querySelector('#popular-title')`), false)
+  })
+
+  test('genres fail: /#huong-dan-muon still scrolls', async () => {
+    await open('/#huong-dan-muon', { fail: ['/genres/tree'] })
+    await waitFor(inViewport('#huong-dan-muon'))
+  })
+
+  test('guest opening /me/loans is sent to login; guest calls no /me API on home', async () => {
+    await open('/')
+    assert.deepEqual(requests.filter((r) => r.startsWith('/me')), [])
+    await cdp('Page.navigate', { url: `${origin}/me/loans` })
+    await waitFor(`location.pathname === '/login'`)
+  })
+})
+
+// ---------- regressions for the four fixed defects, and the hash scroll with a slow reader panel ----------
+describe('hoi quy sau lan sua', () => {
+  const opacityOf = (el) => `(() => { let o = 1; for (let e = ${el}; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o })()`
+
+  for (const [width, height] of [[1366, 768], [1024, 600], [360, 640]]) {
+    test(`fix 1: at ${width}x${height} a new-books card inside the screen is painted without scrolling`, async () => {
+      await open('/', { width, height })
+      // scroll only as far as needed to bring the grid edge into the screen on small phones
+      await evaluate(`(() => { const top = ${cards('new-title')}[0].getBoundingClientRect().top; if (top > innerHeight - 40) window.scrollTo(0, top - innerHeight + 40) })()`)
+      await waitFor(`${opacityOf(`${cards('new-title')}[0]`)} > 0.9`, 'first card painted')
+    })
+  }
+
+  test('fix 2+3: MEMBER sees the bento between the new books and the popular row', async () => {
+    await open('/', { role: 'MEMBER' })
+    assert.deepEqual(
+      await evaluate(`[...document.querySelectorAll('main section[aria-labelledby]')].map(e => e.getAttribute('aria-labelledby'))`),
+      ['new-title', 'bento-title', 'popular-title', 'genres-title', 'guide-title'],
+    )
+  })
+
+  for (const path of ['/login', '/register']) {
+    test(`fix 4: ${path} has no online reservation wording`, async () => {
+      scenario = { ...DEFAULTS }
+      await cdp('Page.navigate', { url: origin + path })
+      await waitFor(`location.pathname === '${path}' && !!document.querySelector('form')`)
+      assert.doesNotMatch(await evaluate('document.body.textContent'), /đặt mượn|giữ chỗ|đặt trước/i)
+    })
+  }
+
+  // distance between where the page ended up and where the target should be (scroll-mt-24 = 96px, clamped to the page end)
+  const miss = (id) => `(() => {
+    const top = document.getElementById('${id}').getBoundingClientRect().top + scrollY
+    return Math.round(scrollY - Math.min(top - 96, document.documentElement.scrollHeight - innerHeight)) + 0 // -0 is not serialisable
+  })()`
+
+  async function settled(id, label) {
+    // #huong-dan-muon: the home page itself is rendered, not the previous route that has no skeleton either
+    await waitFor(`!!document.querySelector('#huong-dan-muon') && !document.querySelector('main .skeleton')`, 'panel loaded')
+    await sleep(2000)
+    // then let a smooth scroll that is still running finish: same position for 1s
+    for (let last = null, same = 0, i = 0; same < 4 && i < 40; i++) {
+      const y = await evaluate('scrollY')
+      same = y === last ? same + 1 : 0
+      last = y
+      await sleep(250)
+    }
+    const off = await evaluate(miss(id))
+    assert.ok(Math.abs(off) <= 24, `${label}: #${id} missed by ${off}px`)
+  }
+
+  const CASES = [
+    ['active loan', {}],
+    ['no loans', { loan: false }],
+    ['panel call fails', { fail: ['/me/loans'] }],
+  ]
+  for (const [width, height] of [[1366, 768], [360, 740]]) {
+    for (const [label, data] of CASES) {
+      for (const id of ['the-loai', 'huong-dan-muon']) {
+        test(`slow reader panel, ${width}px, ${label}: direct /#${id} lands on target`, async () => {
+          await open(`/#${id}`, { width, height, role: 'MEMBER', slowMe: 1500, ...data })
+          await settled(id, label)
+        })
+      }
+    }
+    for (const id of ['the-loai', 'huong-dan-muon']) {
+      test(`slow reader panel, ${width}px: from /books to /#${id} lands on target`, async () => {
+        await open('/books', { width, height, role: 'MEMBER', slowMe: 1500 })
+        if (width >= 1024) await evaluate(`document.querySelector('header nav a[href="/#${id}"]').click()`)
+        else {
+          await evaluate(`document.querySelector('[aria-label="Mở menu"]').click()`)
+          await waitFor(`!!document.querySelector('nav[aria-label="Menu"]')`)
+          await evaluate(`document.querySelector('nav[aria-label="Menu"] a[href="/#${id}"]').click()`)
+        }
+        await waitFor(`location.pathname === '/'`)
+        await settled(id, 'in-app')
+      })
+    }
+  }
+
+  // no reader panel for staff, so the scroll must not wait for one
+  for (const role of ['LIBRARIAN', 'ADMIN']) {
+    test(`${role}: /#huong-dan-muon still scrolls without a reader panel`, async () => {
+      await open('/#huong-dan-muon', { role })
+      await settled('huong-dan-muon', role)
+    })
+  }
+
+  // Safari has no scroll anchoring: nothing corrects the position when content above the target changes height
+  for (const [width, height] of [[1366, 768], [360, 740]]) {
+    for (const [label, data] of CASES) {
+      test(`no scroll anchoring, ${width}px, ${label}: direct /#the-loai lands on target`, async () => {
+        const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+          source: "document.addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>*{overflow-anchor:none!important}</style>'))",
+        })
+        try {
+          await open('/#the-loai', { width, height, role: 'MEMBER', slowMe: 1500, ...data })
+          await settled('the-loai', label)
+        } finally {
+          await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+        }
+      })
+    }
+  }
+})

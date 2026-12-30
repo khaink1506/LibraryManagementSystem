@@ -36,7 +36,7 @@ function Column({ title, children }) {
 export default function Footer() {
   return (
     <footer className="hidden border-t border-line md:block">
-      <div className="mx-auto grid max-w-[1280px] grid-cols-4 gap-10 px-6 pt-14 pb-10">
+      <div className="mx-auto grid max-w-7xl grid-cols-4 gap-10 px-6 pt-14 pb-10">
         <Column title="Về thư viện">
           <li>
             <Brand />
@@ -48,6 +48,7 @@ export default function Footer() {
           {[
             ['/books', 'Kho sách'],
             ['/#the-loai', 'Thể loại'],
+            ['/#huong-dan-muon', 'Hướng dẫn mượn'],
             ['/me/loans', 'Sách đang mượn'],
           ].map(([to, label]) => (
             <li key={to}>
@@ -91,7 +92,7 @@ export default function Footer() {
         </Column>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto max-w-[1280px] px-6 py-5 text-sm text-muted">© {YEAR} Thư viện. Đồ án quản lý thư viện.</p>
+        <p className="mx-auto max-w-7xl px-6 py-5 text-sm text-muted">© {YEAR} Thư viện. Tra cứu online, mượn và trả tại quầy.</p>
       </div>
     </footer>
   )

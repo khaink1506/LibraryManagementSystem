@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useRef } from 'react'
 import { Link } from 'react-router'
 import { listVariants } from '../../../../lib/motion'
-import BookCard from '../BookCard'
+import BookCard, { BookGridSkeleton } from '../BookCard'
 
 const ARROW =
   'flex size-9 items-center justify-center rounded-full border border-line bg-surface text-muted shadow-soft transition-colors hover:text-fg active:scale-[0.96]'
@@ -29,23 +29,32 @@ export function SectionHeading({ id, title, subtitle, to, linkLabel = 'Xem tất
   )
 }
 
-// horizontally scrolling row of book cards; the arrows scroll by about one screen of cards
-export default function BookRow({ id, title, subtitle, to, books, loading }) {
+const GRID = 'grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-6'
+
+// horizontally scrolling row of book cards; the arrows scroll by about one screen of cards.
+// grid: every card visible in a wrapping grid instead, skeletonCount placeholders while loading
+export default function BookRow({ id, title, subtitle, to, books, loading, grid = false, skeletonCount = 6 }) {
   const scroller = useRef(null)
   const scroll = (direction) => scroller.current?.scrollBy({ left: direction * scroller.current.clientWidth * 0.85, behavior: 'smooth' })
 
   return (
     <section aria-labelledby={id}>
       <SectionHeading id={id} title={title} subtitle={subtitle} to={to}>
-        <button type="button" className={ARROW} onClick={() => scroll(-1)} aria-label={`Cuộn ${title} sang trái`}>
-          <ChevronLeft size={18} aria-hidden="true" />
-        </button>
-        <button type="button" className={ARROW} onClick={() => scroll(1)} aria-label={`Cuộn ${title} sang phải`}>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
+        {!grid && (
+          <>
+            <button type="button" className={ARROW} onClick={() => scroll(-1)} aria-label={`Cuộn ${title} sang trái`}>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className={ARROW} onClick={() => scroll(1)} aria-label={`Cuộn ${title} sang phải`}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </>
+        )}
       </SectionHeading>
 
-      {loading ? (
+      {loading && grid ? (
+        <BookGridSkeleton count={skeletonCount} className={GRID} />
+      ) : loading ? (
         <div className="flex gap-5 overflow-hidden" aria-hidden="true">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="w-40 shrink-0 sm:w-44">
@@ -55,6 +64,12 @@ export default function BookRow({ id, title, subtitle, to, books, loading }) {
             </div>
           ))}
         </div>
+      ) : grid ? (
+        <motion.ul variants={listVariants} initial="hidden" whileInView="show" viewport={{ once: true, amount: 'some' }} className={GRID}>
+          {books.map((book) => (
+            <BookCard key={book.id} book={book} />
+          ))}
+        </motion.ul>
       ) : (
         <motion.ul
           ref={scroller}

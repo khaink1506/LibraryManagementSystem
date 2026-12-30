@@ -13,6 +13,16 @@ export default function BookCard({ book, className = '', footer }) {
         <Link to={`/books/${book.id}`} tabIndex={-1} aria-hidden="true" className="block">
           <BookCover book={book} tilt className="aspect-[2/3] w-full" />
         </Link>
+        {/* mouse and keyboard only; on touch screens tapping the cover already opens the book */}
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 hidden justify-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
+          <Link
+            to={`/books/${book.id}`}
+            aria-label={`Xem chi tiết ${book.title}`}
+            className="pointer-events-auto rounded-full bg-surface px-3.5 py-1.5 text-sm font-semibold text-fg shadow-lift hover:text-accent"
+          >
+            Xem chi tiết
+          </Link>
+        </div>
       </div>
       <div className="mt-3 flex flex-1 flex-col">
         <Link to={`/books/${book.id}`} className="line-clamp-2 leading-snug font-semibold transition-colors hover:text-accent">

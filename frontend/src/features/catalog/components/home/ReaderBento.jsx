@@ -1,5 +1,5 @@
 import { ArrowRight, BookMarked, HandCoins, TrendingUp } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Link } from 'react-router'
 import { bookApi } from '../../../../api/bookApi'
 import { fineApi } from '../../../../api/fineApi'
@@ -91,7 +91,7 @@ function NoLoanTile() {
     <Tile to="/books" className="justify-center sm:col-span-2 lg:row-span-2">
       <TileLabel icon={BookMarked}>Đang đọc</TileLabel>
       <h3 className="mt-4 text-xl font-bold">Bạn chưa mượn cuốn nào</h3>
-      <p className="mt-1.5 text-sm text-muted">Chọn một cuốn trong kho sách và đặt mượn, rồi đến quầy để nhận.</p>
+      <p className="mt-1.5 text-sm text-muted">Chọn một cuốn trong kho sách, rồi đến quầy để mượn.</p>
       <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-accent">
         Tìm sách ngay <ArrowRight size={15} aria-hidden="true" />
       </span>
@@ -136,12 +136,18 @@ export function ReaderBentoSkeleton() {
   )
 }
 
-export default function ReaderBento() {
+export default function ReaderBento({ onLoaded }) {
   const loans = useApiData(loadLoans)
   const fines = useApiData(fineApi.mine)
   const limits = useApiData(loanApi.limits)
 
-  if (loans.loading || fines.loading || limits.loading) return <ReaderBentoSkeleton />
+  const loading = loans.loading || fines.loading || limits.loading
+  // failures count as loaded: the panel then disappears, which also moves everything below it
+  useEffect(() => {
+    if (!loading) onLoaded(true)
+  }, [loading, onLoaded])
+
+  if (loading) return <ReaderBentoSkeleton />
   // the bento is a shortcut panel: if a call fails, skip it rather than fill the home page with errors
   if (!loans.data || !fines.data) return null
 

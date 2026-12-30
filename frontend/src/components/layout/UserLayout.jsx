@@ -1,5 +1,5 @@
 import Drawer from '@mui/material/Drawer'
-import { LayoutDashboard, LogIn, Menu, Search, User, X } from 'lucide-react'
+import { BookMarked, LayoutDashboard, LogIn, Menu, Search, User, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
@@ -29,7 +29,8 @@ export default function UserLayout() {
   const links = visibleLinks(TOP_LINKS, user)
 
   return (
-    <div className="flex min-h-screen flex-col">
+    // clip, not hidden: overflow-x-hidden would turn this into a scroll box and break every sticky child
+    <div className="flex min-h-screen flex-col overflow-x-clip">
       <a
         href="#main"
         className="sr-only z-50 rounded-control bg-surface px-4 py-2 shadow-lift focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -38,17 +39,13 @@ export default function UserLayout() {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-line bg-[var(--glass)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-2 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 sm:gap-2 sm:px-6">
           <button type="button" className={`${ICON_BUTTON} -ml-2 md:hidden`} onClick={() => setDrawerOpen(true)} aria-label="Mở menu">
             <Menu size={20} />
           </button>
           <Brand />
 
-          <div className={`flex flex-1 justify-center px-4 max-md:hidden ${headerSearch}`}>
-            <SearchTrigger label="Tìm sách, tác giả, ISBN…" onClick={() => setPaletteOpen(true)} className="w-full max-w-md" />
-          </div>
-
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Điều hướng chính">
+          <nav className="ml-4 hidden items-center gap-0.5 whitespace-nowrap lg:flex" aria-label="Điều hướng chính">
             {links.map(({ to, label, end }) => (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-2 text-sm font-medium">
                 {({ isActive: matches }) => {
@@ -71,10 +68,17 @@ export default function UserLayout() {
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1 sm:gap-1.5 md:ml-2">
-            <button type="button" className={`${ICON_BUTTON} md:hidden ${headerSearch}`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
+          <div className="ml-auto flex items-center gap-0.5 sm:gap-1.5">
+            <SearchTrigger label="Tìm sách…" onClick={() => setPaletteOpen(true)} className={`w-56 max-xl:hidden ${headerSearch}`} />
+            <button type="button" className={`${ICON_BUTTON} xl:hidden ${headerSearch}`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
               <Search size={19} aria-hidden="true" />
             </button>
+            {/* phones reach the loans page from the bottom nav */}
+            {isReader && (
+              <Link to="/me/loans" className={`${ICON_BUTTON} max-md:hidden`} aria-label="Sách đang mượn" title="Sách đang mượn">
+                <BookMarked size={19} aria-hidden="true" />
+              </Link>
+            )}
             {isReader && <NotificationBell />}
             <ThemeToggle />
             {status === 'ready' &&
@@ -87,7 +91,7 @@ export default function UserLayout() {
                   </Link>
                   <Link
                     to="/register"
-                    className="accent-gradient rounded-control px-4 py-2 text-sm font-semibold text-white shadow-soft transition-transform active:scale-[0.98]"
+                    className="accent-gradient rounded-control px-3 py-2 text-sm font-semibold whitespace-nowrap text-white sm:px-4 shadow-soft transition-transform active:scale-[0.98]"
                   >
                     Đăng ký
                   </Link>
@@ -98,7 +102,7 @@ export default function UserLayout() {
       </header>
 
       {/* extra bottom padding on phones so the bottom nav never covers content */}
-      <main id="main" className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-8 pb-28 sm:px-6 md:pb-16">
+      <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-28 sm:px-6 md:pb-16">
         <PageTransition context={{ setHeroSearchVisible }} />
       </main>
 
@@ -145,7 +149,8 @@ function BottomNav({ user }) {
 function MobileDrawer({ user, open, onClose }) {
   const staffTo = staffHome(user)
   const groups = [
-    { title: 'Khám phá', links: visibleLinks(READER_LINKS, user) },
+    // the home page sections come from the navbar links
+    { title: 'Khám phá', links: [...visibleLinks(READER_LINKS, user), ...TOP_LINKS.filter((l) => l.to.includes('#'))] },
     { title: 'Tài khoản', links: visibleLinks(ACCOUNT_LINKS, user) },
   ]
   if (staffTo) groups.push({ title: 'Nhân viên', links: [{ to: staffTo, label: 'Khu làm việc', icon: LayoutDashboard }] })
@@ -164,22 +169,26 @@ function MobileDrawer({ user, open, onClose }) {
           .map((group) => (
             <div key={group.title}>
               <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">{group.title}</p>
-              {group.links.map(({ to, label, icon: Icon, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  onClick={onClose}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium ${
-                      isActive ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'
-                    }`
-                  }
-                >
-                  <Icon size={18} aria-hidden="true" />
-                  {label}
-                </NavLink>
-              ))}
+              {group.links.map(({ to, label, icon: Icon, end }) => {
+                // a hash link is never "the active page", so it is a plain Link
+                const Item = to.includes('#') ? Link : NavLink
+                const style = (isActive) =>
+                  `flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium ${
+                    isActive ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'
+                  }`
+                return (
+                  <Item
+                    key={to}
+                    to={to}
+                    end={Item === NavLink ? end : undefined}
+                    onClick={onClose}
+                    className={Item === NavLink ? ({ isActive }) => style(isActive) : style(false)}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    {label}
+                  </Item>
+                )
+              })}
             </div>
           ))}
       </nav>

@@ -53,7 +53,7 @@ export default function LoginPage() {
 
   return (
     <>
-      <AuthHeading title="Chào mừng trở lại" subtitle="Đăng nhập để đặt mượn và theo dõi sách của bạn." />
+      <AuthHeading title="Chào mừng trở lại" subtitle="Đăng nhập để theo dõi sách đang mượn và hạn trả của bạn." />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {error && Object.keys(error.fieldErrors).length === 0 && <Alert severity="error">{error.message}</Alert>}

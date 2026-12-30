@@ -61,7 +61,7 @@ function BrandPanel() {
           Thư viện của bạn,{' '}
           <span className="bg-gradient-to-r from-[#a5b4fc] via-[#c4b5fd] to-[#f9a8d4] bg-clip-text text-transparent">ở mọi nơi</span>
         </h2>
-        <p className="mt-4 text-base text-white/70">Tìm sách, đặt mượn trước và theo dõi hạn trả, tất cả trong một nơi.</p>
+        <p className="mt-4 text-base text-white/70">Tìm sách, mượn tại quầy và theo dõi hạn trả, tất cả trong một nơi.</p>
 
         <figure className="mt-10 rounded-card border border-white/15 bg-white/10 p-5 backdrop-blur-md">
           <blockquote className="text-sm leading-relaxed text-white/90">

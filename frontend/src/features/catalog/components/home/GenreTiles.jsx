@@ -16,6 +16,7 @@ import { motion } from 'motion/react'
 import { Link } from 'react-router'
 import { itemVariants, listVariants } from '../../../../lib/motion'
 import { SectionHeading } from './BookRow'
+import { pickGenres } from './pickGenres'
 
 // first keyword found in the (lower-case) genre name picks the icon
 const ICON_RULES = [
@@ -32,29 +33,21 @@ const ICON_RULES = [
   [['du lịch', 'địa lý', 'ngoại ngữ'], Globe],
 ]
 
-// gradient per tile position; dark text never sits on them, only white
+// tint per tile position, light enough for the normal text colour in both themes
 const TILE_COLORS = [
-  'from-[#6366f1] to-[#8b5cf6]',
-  'from-[#ec4899] to-[#f43f5e]',
-  'from-[#0ea5e9] to-[#6366f1]',
-  'from-[#10b981] to-[#0d9488]',
-  'from-[#f59e0b] to-[#ea580c]',
-  'from-[#8b5cf6] to-[#d946ef]',
-  'from-[#14b8a6] to-[#0284c7]',
-  'from-[#f43f5e] to-[#f97316]',
+  'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300',
+  'bg-pink-500/10 text-pink-600 dark:text-pink-300',
+  'bg-sky-500/10 text-sky-600 dark:text-sky-300',
+  'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  'bg-amber-500/10 text-amber-600 dark:text-amber-300',
+  'bg-violet-500/10 text-violet-600 dark:text-violet-300',
+  'bg-teal-500/10 text-teal-600 dark:text-teal-300',
+  'bg-rose-500/10 text-rose-600 dark:text-rose-300',
 ]
 
 function iconFor(name) {
   const lower = name.toLowerCase()
   return ICON_RULES.find(([words]) => words.some((word) => lower.includes(word)))?.[1] ?? BookOpen
-}
-
-// the 8 biggest top-level genres; sub-genres fill in when there are fewer than 8 top-level ones
-function pickGenres(tree) {
-  const bySize = (a, b) => b.bookCount - a.bookCount
-  const roots = [...tree].sort(bySize)
-  const children = tree.flatMap((node) => node.children).sort(bySize)
-  return [...roots, ...children].slice(0, 8)
 }
 
 export default function GenreTiles({ tree }) {
@@ -77,7 +70,7 @@ export default function GenreTiles({ tree }) {
             <motion.li key={genre.id} variants={itemVariants}>
               <Link
                 to={`/books?genreId=${genre.id}`}
-                className={`group relative flex h-32 flex-col justify-between overflow-hidden rounded-card bg-gradient-to-br p-4 text-white shadow-soft transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-lift sm:h-36 sm:p-5 ${TILE_COLORS[i % TILE_COLORS.length]}`}
+                className={`group relative flex h-36 flex-col justify-between overflow-hidden rounded-card p-4 shadow-soft transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-lift sm:h-40 sm:p-5 ${TILE_COLORS[i % TILE_COLORS.length]}`}
               >
                 <Icon
                   size={84}
@@ -85,12 +78,12 @@ export default function GenreTiles({ tree }) {
                   className="absolute -right-3 -bottom-3 opacity-20 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
                   aria-hidden="true"
                 />
-                <span className="flex size-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-current/10">
                   <Icon size={20} aria-hidden="true" />
                 </span>
                 <span>
-                  <span className="block truncate font-bold">{genre.name}</span>
-                  <span className="tabular text-sm text-white/80">{genre.bookCount} cuốn</span>
+                  <span className="line-clamp-2 pr-12 leading-snug font-bold break-words text-fg">{genre.name}</span>
+                  <span className="tabular text-sm text-muted">{genre.bookCount} cuốn</span>
                 </span>
               </Link>
             </motion.li>

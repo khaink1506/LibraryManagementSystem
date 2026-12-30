@@ -31,14 +31,14 @@ export default function UserMenu({ inStaffArea = false }) {
       <button
         type="button"
         onClick={(e) => setAnchor(e.currentTarget)}
-        className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pr-2.5 pl-1 transition-colors hover:bg-surface-2"
+        className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pr-1 pl-1 transition-colors sm:pr-2.5 hover:bg-surface-2"
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         aria-label="Mở menu tài khoản"
       >
         <Avatar name={user.fullName} src={user.avatarUrl} size={30} />
         <span className="hidden max-w-32 truncate text-sm font-semibold lg:block">{user.fullName}</span>
-        <ChevronDown size={16} className="text-muted" aria-hidden="true" />
+        <ChevronDown size={16} className="text-muted max-sm:hidden" aria-hidden="true" />
       </button>
       <Menu
         anchorEl={anchor}

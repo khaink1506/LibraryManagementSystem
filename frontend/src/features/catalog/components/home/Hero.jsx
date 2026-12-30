@@ -48,7 +48,7 @@ function CoverStack({ books }) {
 
   return (
     <div
-      className="relative mx-auto aspect-[5/4] w-full max-w-[460px]"
+      className="relative mx-auto aspect-[5/4] w-full max-w-[360px] max-lg:hidden"
       onMouseMove={handleMove}
       onMouseLeave={() => {
         rawX.set(0)
@@ -85,25 +85,25 @@ export default function Hero({ books }) {
   }, [setVisible])
 
   return (
-    <section className="relative isolate -mx-4 -mt-8 overflow-hidden px-4 pt-12 pb-16 sm:-mx-6 sm:px-6 lg:pt-20 lg:pb-24">
+    <section className="relative isolate -mx-4 -mt-8 overflow-hidden px-4 pt-8 pb-10 sm:-mx-6 sm:px-6 lg:grid lg:min-h-[360px] lg:content-center lg:py-12">
       {/* soft radial glow + dot grid fading out at the edges */}
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_70%_30%,rgb(139_92_246/0.16),transparent_70%),radial-gradient(50%_50%_at_10%_10%,rgb(99_102_241/0.12),transparent_70%)]" />
       <div className="dot-grid absolute inset-0 -z-10" aria-hidden="true" />
 
-      <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
+      <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
         <div>
           <span className="chip chip-sky">Tra cứu online · Mượn sách tại quầy</span>
-          <h1 className="mt-5 text-[38px] leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-[54px] lg:text-[60px]">
+          <h1 className="mt-4 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em] sm:text-[42px] lg:text-[48px]">
             Khám phá cuốn sách <span className="text-gradient">tuyệt vời tiếp theo</span>
           </h1>
-          <p className="mt-5 max-w-xl text-muted sm:text-lg">
-            Tra cứu kho sách của thư viện, đặt mượn chỉ với một cú nhấp và theo dõi hạn trả ở cùng một nơi.
+          <p className="mt-4 max-w-xl text-muted sm:text-lg">
+            Tra cứu kho sách online, mượn và trả tại quầy, theo dõi hạn trả ở cùng một nơi.
           </p>
 
           <form
             ref={formRef}
             role="search"
-            className="card mt-8 flex max-w-xl items-center gap-3 !rounded-full p-2 pl-5 focus-within:ring-2 focus-within:ring-accent/40"
+            className="card mt-6 flex max-w-xl items-center gap-3 !rounded-full p-2 pl-5 focus-within:ring-2 focus-within:ring-accent/40"
             onSubmit={(event) => {
               event.preventDefault()
               const q = text.trim()
@@ -125,12 +125,6 @@ export default function Hero({ books }) {
               <ArrowRight size={18} aria-hidden="true" />
             </Button>
           </form>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button component={Link} to="/books" variant="contained" size="large" endIcon={<ArrowRight size={18} />}>
-              Xem kho sách
-            </Button>
-          </div>
         </div>
 
         <CoverStack books={books} />

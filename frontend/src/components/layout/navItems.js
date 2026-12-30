@@ -23,9 +23,10 @@ export const READER_LINKS = [
 
 // text links in the desktop navbar
 export const TOP_LINKS = [
-  { to: '/books', label: 'Sách', role: null },
-  { to: '/#the-loai', label: 'Thể loại', role: null },
-  { to: '/me/loans', label: 'Đang mượn', role: 'MEMBER' },
+  { to: '/', label: 'Trang chủ', role: null, end: true },
+  { to: '/books', label: 'Kho sách', role: null },
+  { to: '/#the-loai', label: 'Thể loại', icon: FolderTree, role: null },
+  { to: '/#huong-dan-muon', label: 'Hướng dẫn mượn', icon: BookOpen, role: null },
 ]
 
 export const ACCOUNT_LINKS = [
