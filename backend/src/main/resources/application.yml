@@ -106,6 +106,9 @@ spring:
   config:
     activate:
       on-profile: dev
+  flyway:
+    # db/seed holds sample books: dev only, prod keeps the default db/migration
+    locations: classpath:db/migration,classpath:db/seed
 logging:
   level:
     com.library: DEBUG
