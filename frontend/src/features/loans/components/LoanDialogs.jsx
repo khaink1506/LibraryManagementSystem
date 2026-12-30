@@ -64,7 +64,7 @@ export function RenewDialog({ loan, limits, onClose, onRenewed }) {
 }
 
 // readers cannot return online: the librarian checks the copy in at the desk. This explains how, and the fine so far.
-export function ReturnDialog({ loan, estimatedFine, onClose }) {
+export function ReturnDialog({ loan, estimatedFine, finesLoaded, onClose }) {
   return (
     <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>Trả “{loan.bookTitle}”</DialogTitle>
@@ -76,7 +76,7 @@ export function ReturnDialog({ loan, estimatedFine, onClose }) {
             của bạn.
           </p>
         </div>
-        {estimatedFine ? (
+        {estimatedFine?.amountMinor > 0 ? (
           <div className="flex items-start gap-3 rounded-control border border-[#d92d20]/25 bg-[#d92d20]/5 p-3.5">
             <HandCoins size={20} className="mt-0.5 shrink-0 text-[#d92d20] dark:text-[#f97066]" aria-hidden="true" />
             <p>
@@ -84,6 +84,9 @@ export function ReturnDialog({ loan, estimatedFine, onClose }) {
               <strong className="tabular">{formatMoney(estimatedFine.amountMinor)}</strong>, tăng thêm mỗi ngày trả trễ.
             </p>
           </div>
+        ) : loan.overdue ? (
+          // no amount to show: nothing to charge as of today (waived, or an estimate of 0 in the grace period), or the fines have not loaded so we cannot say
+          <p className="text-muted">Sách đã quá hạn{finesLoaded && ', hiện không ghi thêm phạt'}. Hãy trả sớm tại quầy.</p>
         ) : (
           <p className="text-muted">
             Hạn trả: <strong className="tabular text-fg">{formatDay(loan.dueDate)}</strong>. Trả đúng hạn để không bị tính phạt.

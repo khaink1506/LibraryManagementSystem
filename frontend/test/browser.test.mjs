@@ -88,6 +88,7 @@ const server = createServer((req, res) => {
   serveFile()
 
   function reply(data) {
+    if (data?.hang) return // never answers: the call stays pending
     const status = data?.fail ?? (typeof data === 'number' ? data : 200)
     const send = () => {
       res.writeHead(status, { 'content-type': 'application/json' })
@@ -653,6 +654,77 @@ describe('hoi quy B1-B9', () => {
     await see('Xác nhận trả')
   }
 
+  // due date relative to the real today, in the local calendar the dialog uses (days < 0: already late)
+  const dueIn = (days, fineMinor = 0) => {
+    const d = new Date()
+    d.setDate(d.getDate() + days)
+    const dueDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    return [{ loan: { ...loan, overdue: days < 0, dueDate }, memberName: me.fullName, fineMinor, fineEstimated: fineMinor > 0 }]
+  }
+  const alertText = () => evaluate(`[...document.querySelectorAll('[role=dialog] [role=alert]')].map(e => e.textContent).join('|')`)
+  for (const [label, days, fine, expected] of [
+    ['late 5 days, nothing to charge (waived or grace)', -5, 0, /^Trễ 5 ngày, không ghi thêm phạt\.$/],
+    ['late 1 day, nothing to charge', -1, 0, /^Trễ 1 ngày, không ghi thêm phạt\.$/],
+    ['due today', 0, 0, /^Trả đúng hạn, không bị phạt\.$/],
+    ['late 5 days with a fine', -5, 30000, /^Trễ 5 ngày — phạt 30\.000.* sẽ được ghi cho bạn đọc\.$/],
+  ]) {
+    test(`return dialog: ${label}`, async () => {
+      const posts = await desk({ rows: dueIn(days, fine) })
+      await openDialog()
+      assert.match(await alertText(), expected)
+      assert.deepEqual(posts, [])
+    })
+  }
+
+  // grace period: the server still lists the loan in `estimated`, with amountMinor 0 (FineServiceImpl.myFines)
+  const myFines = (...estimated) => ({ unpaidTotalMinor: 0, fines: [], estimated })
+  const estimate = (amountMinor) => ({ loanId: loan.id, bookId: 1, bookTitle: loan.bookTitle, dueDate: loan.dueDate, overdueDays: 5, amountMinor })
+  for (const [label, days, fines, expected] of [
+    ['not overdue', 3, myFines(), /Hạn trả: \d{2}\/\d{2}\/\d{4}\. Trả đúng hạn để không bị tính phạt\./],
+    ['late with an estimate', -5, myFines(estimate(30000)), /quá hạn 5 ngày\. Tiền phạt tạm tính đến hôm nay: 30\.000/],
+    ['late, nothing to charge (waived)', -5, myFines(), /Sách đã quá hạn, hiện không ghi thêm phạt\./],
+    ['late, within the grace period', -5, myFines(estimate(0)), /Sách đã quá hạn, hiện không ghi thêm phạt\./],
+    ['late, fines still loading', -5, { hang: true }, /Sách đã quá hạn\. Hãy trả sớm tại quầy\./],
+    ['late, fines failed to load', -5, { fail: 500 }, /Sách đã quá hạn\. Hãy trả sớm tại quầy\./],
+  ]) {
+    test(`reader return dialog: ${label}`, async () => {
+      const api = (path) => {
+        if (path === '/me/loans') return paged(dueIn(days).map((row) => row.loan))
+        if (path === '/me/fines') return fines
+      }
+      await visit('/me/loans', 'Sách thử', { role: 'MEMBER', api })
+      await click('Trả sách', 'button')
+      await see('quầy thủ thư')
+      await sleep(200) // let the fines response land
+      assert.match(await evaluate(`document.querySelector('[role=dialog]').innerText`), expected)
+    })
+  }
+
+  // /me/fines: only estimates above 0 are listed; the server total and the blocked warning stay as sent
+  const item = (loanId, bookTitle, amountMinor) => ({ loanId, bookId: 1, bookTitle, dueDate: '2026-12-20', overdueDays: 5, amountMinor })
+  for (const [label, estimated, shown] of [
+    ['no estimate', [], []],
+    ['one estimate above 0', [item(11, 'Sách A', 30000)], [/Sách A.*trễ 5 ngày, phạt tạm tính 30\.000/]],
+    ['only 0 estimates (grace period)', [item(11, 'Sách A', 0), item(12, 'Sách B', 0)], []],
+    ['0 mixed with positive', [item(11, 'Sách A', 0), item(12, 'Sách B', 1000), item(13, 'Sách C', 0)], [/Sách B.*phạt tạm tính 1\.000/]],
+  ]) {
+    for (const blocked of [false, true]) {
+      test(`my fines: ${label}, blocked=${blocked}`, async () => {
+        const data = { unpaidTotalMinor: 70000, unpaidCount: 2, paidThisMonthMinor: 0, blocked, blockThresholdMinor: 50000, fines: [], estimated }
+        await visit('/me/fines', 'Tổng còn nợ', { role: 'MEMBER', api: (path) => (path === '/me/fines' ? data : undefined) })
+        const lines = await evaluate(`[...document.querySelectorAll('main [role=alert] li')].map(e => e.textContent)`)
+        assert.equal(lines.length, shown.length, lines.join(' | '))
+        shown.forEach((pattern, i) => assert.match(lines[i], pattern))
+        assert.equal(await has('Sách đang quá hạn, chưa trả'), shown.length > 0)
+        assert.equal(await has('phạt tạm tính'), shown.length > 0)
+        assert.equal(await evaluate(`document.querySelectorAll('main [role=alert]').length`), (shown.length > 0) + blocked)
+        assert.equal(await has('nên tạm thời không thể mượn sách'), blocked)
+        assert.equal(await has('70.000'), true)
+        assert.deepEqual(pageErrors, [])
+      })
+    }
+  }
+
   test('B1+B5: all three /me tabs render, with join date and the e-mail wording', async () => {
     const api = (path) => (path === '/me/stats' ? { booksRead: 3 } : undefined)
     for (const [tab, ready] of [['', 'Thành viên từ'], ['?tab=security', 'Thành viên từ'], ['?tab=notifications', 'Nhắc hạn trả']]) {
@@ -697,7 +769,7 @@ describe('hoi quy B1-B9', () => {
   }
 
   test('B3 edge: no fine says on time; double click reads the row once', async () => {
-    await desk({ fineMinor: 0 })
+    await desk({ rows: dueIn(3) })
     // real mouse events: two el.click() in one script run would not let React disable the button in between
     const at = await evaluate(`(e => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })(${find('Nhận trả', 'button')})`)
     for (const clickCount of [1, 2])

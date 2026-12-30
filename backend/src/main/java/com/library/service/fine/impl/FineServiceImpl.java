@@ -142,9 +142,12 @@ public class FineServiceImpl implements FineService {
 			Long bookId = fineLoans.get(fine.getLoanId()).getBookId();
 			return toResponse(fine, user, bookId, titles.get(bookId));
 		}).toList();
-		List<EstimatedFine> estimated = overdue.stream().map(loan -> new EstimatedFine(loan.getId(), loan.getBookId(),
-				titles.get(loan.getBookId()), loan.getDueDate(), ChronoUnit.DAYS.between(loan.getDueDate(), today),
-				estimate(loan, policy, today))).toList();
+		Map<Long, Fine> ownByLoan = byId(own, Fine::getLoanId);
+		List<EstimatedFine> estimated = overdue.stream().map(loan -> {
+			Long owed = owedIfReturnedToday(loan, ownByLoan.get(loan.getId()), policy, today);
+			return owed == null ? null : new EstimatedFine(loan.getId(), loan.getBookId(), titles.get(loan.getBookId()),
+					loan.getDueDate(), ChronoUnit.DAYS.between(loan.getDueDate(), today), owed);
+		}).filter(Objects::nonNull).toList();
 		long unpaid = own.stream().mapToLong(Fine::remainingMinor).sum();
 		int unpaidCount = (int) own.stream().filter(f -> f.remainingMinor() > 0).count();
 		long paidThisMonth = payments.sumSucceededSince(userId, time.startOfMonth());
@@ -217,7 +220,8 @@ public class FineServiceImpl implements FineService {
 
 	/**
 	 * loanId -> fine, for the desk's loan list: the stored fine of a returned loan (waived ones left out), or for an
-	 * overdue loan still out what returning it today would cost. Loans with neither are not in the map.
+	 * overdue loan still out what its fine would be if returned today (none if waived). Loans with neither are not in
+	 * the map.
 	 */
 	@Transactional(readOnly = true)
 	@Override
@@ -225,23 +229,32 @@ public class FineServiceImpl implements FineService {
 		LibraryPolicy policy = policyService.current();
 		LocalDate today = time.today();
 		Map<Long, Long> amounts = new HashMap<>();
-		for (Fine fine : fines.findByLoanIdIn(list.stream().map(Loan::getId).toList())) {
+		Map<Long, Fine> byLoan = byId(fines.findByLoanIdIn(list.stream().map(Loan::getId).toList()), Fine::getLoanId);
+		for (Fine fine : byLoan.values()) {
 			if (fine.getStatus() != FineStatus.WAIVED) {
 				amounts.put(fine.getLoanId(), fine.getAmountMinor());
 			}
 		}
 		for (Loan loan : list) {
 			if (loan.isOverdueOn(today)) {
-				amounts.put(loan.getId(), estimate(loan, policy, today));
+				Long owed = owedIfReturnedToday(loan, byLoan.get(loan.getId()), policy, today);
+				if (owed != null) {
+					amounts.put(loan.getId(), owed);
+				}
 			}
 		}
 		return amounts;
 	}
 
-	// same formula chargeLateReturn uses, so the estimate always matches the fine charged on return
-	private static long estimate(Loan loan, LibraryPolicy policy, LocalDate today) {
-		return FineCalculator.amount(ChronoUnit.DAYS.between(loan.getDueDate(), today), policy.getFineGraceDays(),
+	// what the fine would be if this overdue loan came back today: Fine.accrue never lowers it and never touches a
+	// waived one (null = nothing to show)
+	static Long owedIfReturnedToday(Loan loan, Fine fine, LibraryPolicy policy, LocalDate today) {
+		if (fine != null && fine.getStatus() == FineStatus.WAIVED) {
+			return null;
+		}
+		long amount = FineCalculator.amount(ChronoUnit.DAYS.between(loan.getDueDate(), today), policy.getFineGraceDays(),
 				policy.getFinePerDayMinor(), policy.getFineCapMinor());
+		return fine == null ? amount : Math.max(fine.getAmountMinor(), amount);
 	}
 
 	private Map<Long, String> titles(Collection<Long> bookIds) {

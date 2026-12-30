@@ -53,7 +53,8 @@ const CONDITION_HINTS = {
   LOST: 'Sách bị trừ khỏi kho (tổng số bản giảm 1), không về lại kệ.',
 }
 
-// return date is always today; the fine preview is the server's estimate for today, which is what it will charge
+// return date is always today; the fine preview is the server's figure for what the loan's fine will be after the
+// return, which may include an amount recorded earlier
 export function ReturnLoanDialog({ row, onClose, onDone }) {
   const [condition, setCondition] = useState('GOOD')
   const { busy, error, submit } = useSubmit(() => loanApi.returnLoan(row.loan.id, condition), onDone)
@@ -88,6 +89,8 @@ export function ReturnLoanDialog({ row, onClose, onDone }) {
           <Alert severity="warning">
             Trễ {lateDays} ngày — phạt <strong>{formatMoney(row.fineMinor)}</strong> sẽ được ghi cho bạn đọc.
           </Alert>
+        ) : lateDays > 0 ? (
+          <Alert severity="info">Trễ {lateDays} ngày, không ghi thêm phạt.</Alert>
         ) : (
           <Alert severity="success">Trả đúng hạn, không bị phạt.</Alert>
         )}

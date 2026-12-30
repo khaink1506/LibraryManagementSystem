@@ -276,7 +276,7 @@ export default function MyLoansPage() {
           }}
         />
       )}
-      {returning && <ReturnDialog loan={returning} estimatedFine={estimateByLoan[returning.id]} onClose={() => setReturning(null)} />}
+      {returning && <ReturnDialog loan={returning} estimatedFine={estimateByLoan[returning.id]} finesLoaded={!!fines.data} onClose={() => setReturning(null)} />}
     </div>
   )
 }

@@ -301,7 +301,6 @@ Chỉ ghi nhận, chưa sửa gì.
 ### Điểm đáng chú ý khi đọc code (chưa chạy thử)
 
 - Email đưa vào hàng đợi **sau** khi đã ghi "đã nhắc". Nếu RabbitMQ đang tắt, lỗi chỉ được ghi log và email nhắc đó không được gửi lại (chú thích trong `LoanReminderJob` chỉ đúng với lỗi trước khi lưu).
-- Với sách quá hạn chưa trả mà khoản phạt đã được miễn, cả danh sách tại quầy (`FineServiceImpl.amountsFor`) lẫn trang `/me/fines` (danh sách `estimated` trong `FineServiceImpl.myFines`) vẫn hiện số tạm tính, và hộp thoại nhận trả nói sẽ ghi phạt, trong khi khoản đã miễn thực tế không đổi.
 
 ## Phần lấy từ tài liệu hoặc chưa kiểm chứng
 

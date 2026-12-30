@@ -425,7 +425,7 @@ flowchart LR
 
 | Tiến trình | Xử lý |
 |---|---|
-| 4.1 Tính phạt | `số tiền = min(max(0, số ngày trễ − fine_grace_days) × fine_per_day_minor, fine_cap_minor)`. Mỗi đêm, với mỗi lượt quá hạn: chưa có khoản thì tạo khi số tiền > 0, có rồi thì đặt lại số ngày trễ, mức/ngày và số tiền **tính tới hôm nay** (chạy lại nhiều lần vẫn ra cùng kết quả). Khi nhận trả, khoản được tính lần cuối trong cùng transaction rồi giữ nguyên. Bạn đọc xem khoản đang nợ và phạt tạm tính của sách đang quá hạn |
+| 4.1 Tính phạt | `số tiền = min(max(0, số ngày trễ − fine_grace_days) × fine_per_day_minor, fine_cap_minor)`. Mỗi đêm, với mỗi lượt quá hạn: chưa có khoản thì tạo khi số tiền > 0, có rồi thì nâng số ngày trễ, mức/ngày và số tiền lên theo số **tính tới hôm nay**, **không bao giờ hạ** (đổi chính sách sang mức thấp hơn không giảm khoản đã ghi; chạy lại nhiều lần vẫn ra cùng kết quả). Khoản đã miễn giữ nguyên. Khi nhận trả, khoản được tính lần cuối trong cùng transaction rồi giữ nguyên. Bạn đọc xem khoản đang nợ và phạt tạm tính của sách đang quá hạn: tạm tính = max(số đã ghi, công thức), lượt có khoản đã miễn không có tạm tính |
 | 4.2 Thu tiền phạt tại quầy | Chỉ khoản `UNPAID`. Phương thức `CASH` hoặc `TRANSFER`; số tiền > 0 và không vượt số còn nợ. Lưu giao dịch `TXN-…` kèm người ghi nhận và ghi chú; khoản trả đủ thành `PAID` |
 | 4.3 Miễn phạt | Chỉ khoản `UNPAID`; phần đã trả giữ nguyên, phần còn nợ được miễn → `WAIVED`, có lý do |
 | 4.4 Cấu hình quy tắc phạt | Sửa mức phạt mỗi ngày, số ngày ân hạn, mức tối đa, ngưỡng chặn mượn; ghi người sửa và thời điểm |
@@ -1215,7 +1215,7 @@ stateDiagram-v2
 | Quyền mượn | `BorrowingRules`: không có lượt quá hạn, nợ ≤ `borrow_block_threshold_minor`, chưa mượn cuốn này, số đang mượn < `LOAN_MAX_ACTIVE`; tài khoản không bị khóa. Kiểm tra khi cho mượn |
 | Trả đúng một lần | Khóa dòng sách + `@Version` trên `loans`; lần sau trả `409 LOAN_ALREADY_RETURNED` |
 | Gia hạn | Lượt `ACTIVE`, chưa quá hạn, `renew_count < LOAN_MAX_RENEWALS`. Hạn mới = hạn cũ + `LOAN_PERIOD_DAYS` |
-| Phạt | `min(max(0, ngày trễ − ân hạn) × mức/ngày, mức tối đa)`, tạo cùng transaction với việc trả. Khi chưa trả chỉ hiển thị số tạm tính, dùng chung công thức (`FineCalculator`) |
+| Phạt | `min(max(0, ngày trễ − ân hạn) × mức/ngày, mức tối đa)`, tạo cùng transaction với việc trả. Khi chưa trả chỉ hiển thị số tạm tính = max(số đã ghi, công thức `FineCalculator`), bỏ khoản đã miễn |
 | Thanh toán phạt | Chỉ thu tại quầy: quản trị viên ghi nhận `CASH`/`TRANSFER`, không vượt số còn nợ; khóa dòng `users` |
 | Thể loại | Đổi cha: khóa bảng rồi duyệt tổ tiên, gặp chính mình thì báo `GENRE_CYCLE`; xóa khi còn con → `GENRE_HAS_CHILDREN`, còn sách → `GENRE_IN_USE` |
 | Khóa tài khoản | Không tự khóa chính mình; thu hồi mọi refresh token; sách đang mượn vẫn phải trả như thường |

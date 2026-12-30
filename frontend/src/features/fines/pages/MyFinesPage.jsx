@@ -102,13 +102,16 @@ function FinesList({ data }) {
     },
   ]
 
+  // the server lists loans still in the grace period with amountMinor 0
+  const estimated = data.estimated.filter((item) => item.amountMinor > 0)
+
   return (
     <div className="flex flex-col gap-8">
-      {data.estimated.length > 0 && (
+      {estimated.length > 0 && (
         <Alert severity="warning" icon={<AlertTriangle size={20} />}>
           <p className="font-semibold">Sách đang quá hạn, chưa trả</p>
           <ul className="mt-1 space-y-0.5">
-            {data.estimated.map((item) => (
+            {estimated.map((item) => (
               <li key={item.loanId}>
                 “{item.bookTitle}”: hạn {formatDay(item.dueDate)}, trễ {item.overdueDays} ngày, phạt tạm tính{' '}
                 <strong className="tabular">{formatMoney(item.amountMinor)}</strong>
