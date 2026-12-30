@@ -14,6 +14,7 @@ import { toApiError } from '../../../api/errors'
 import { useApiData } from '../../../api/useApiData'
 import Avatar from '../../../components/Avatar'
 import PageHeader from '../../../components/PageHeader'
+import { formatDate } from '../../../lib/format'
 import { toast } from '../../../lib/toast'
 import PasswordField from '../../auth/components/PasswordField'
 import PasswordStrength from '../../auth/components/PasswordStrength'
@@ -238,7 +239,7 @@ function NotificationsTab({ user }) {
   }
 
   const rows = [
-    { key: 'dueReminders', title: 'Nhắc hạn trả', text: 'Chuông báo khi sách còn 3 ngày hoặc ít hơn đến hạn trả, và khi đã quá hạn.' },
+    { key: 'dueReminders', title: 'Nhắc hạn trả', text: 'Chuông báo và email nhắc khi sách sắp đến hạn trả và khi đã quá hạn.' },
   ]
 
   return (
@@ -261,7 +262,7 @@ function NotificationsTab({ user }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-muted">Thông báo hiện trên biểu tượng chuông ở thanh điều hướng. Thư viện không gửi email hay SMS.</p>
+      <p className="mt-3 text-xs text-muted">Tắt công tắc là tắt cả chuông báo và email nhắc hạn. Email đặt lại mật khẩu vẫn được gửi.</p>
     </div>
   )
 }

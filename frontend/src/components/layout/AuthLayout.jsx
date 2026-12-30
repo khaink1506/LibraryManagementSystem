@@ -62,21 +62,6 @@ function BrandPanel() {
           <span className="bg-gradient-to-r from-[#a5b4fc] via-[#c4b5fd] to-[#f9a8d4] bg-clip-text text-transparent">ở mọi nơi</span>
         </h2>
         <p className="mt-4 text-base text-white/70">Tìm sách, mượn tại quầy và theo dõi hạn trả, tất cả trong một nơi.</p>
-
-        <figure className="mt-10 rounded-card border border-white/15 bg-white/10 p-5 backdrop-blur-md">
-          <blockquote className="text-sm leading-relaxed text-white/90">
-            “Đặt sách trên điện thoại, ghé quầy là có ngay. Mình không còn phải đi một chuyến mà về tay không.”
-          </blockquote>
-          <figcaption className="mt-4 flex items-center gap-3 text-sm">
-            <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f472b6] to-[#8b5cf6] font-semibold">
-              MA
-            </span>
-            <span>
-              <span className="block font-semibold">Minh Anh</span>
-              <span className="text-white/60">Bạn đọc từ 2024</span>
-            </span>
-          </figcaption>
-        </figure>
       </div>
     </aside>
   )

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import NotFoundPage from '../components/NotFoundPage.jsx'
 import RequireRole from '../components/RequireRole.jsx'
+import RouteErrorPage from '../components/RouteErrorPage.jsx'
 import AdminLayout from '../components/layout/AdminLayout.jsx'
 import AuthLayout from '../components/layout/AuthLayout.jsx'
 import UserLayout from '../components/layout/UserLayout.jsx'
@@ -29,47 +30,56 @@ function guarded(path, page, role) {
   return { path, element: <RequireRole role={role}>{page}</RequireRole> }
 }
 
-export const router = createBrowserRouter([
-  {
-    // reader site: glass navbar, footer, bottom nav on phones
-    element: <UserLayout />,
-    children: [
-      { index: true, element: <HomePage /> },
-      { path: 'books', element: <CatalogPage /> },
-      { path: 'books/:id', element: <BookDetailPage /> },
-      guarded('me', <ProfilePage />),
-      guarded('me/loans', <MyLoansPage />),
-      guarded('me/fines', <MyFinesPage />),
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-  {
-    // sign-in pages: split screen with the brand panel, no navbar
-    element: <AuthLayout />,
-    children: [
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
-    ],
-  },
-  {
-    // staff area: sidebar layout, only for LIBRARIAN and above
-    element: (
-      <RequireRole role="LIBRARIAN">
-        <AdminLayout />
-      </RequireRole>
-    ),
-    children: [
-      guarded('desk', <DeskPage />, 'LIBRARIAN'),
-      guarded('desk/loans', <DeskLoansPage />, 'LIBRARIAN'),
-      // the old dashboard address: bookmarks land on the first admin page
-      { path: 'admin', element: <Navigate to="/admin/books" replace /> },
-      guarded('admin/books', <AdminBooksPage />, 'ADMIN'),
-      guarded('admin/genres', <AdminGenresPage />, 'ADMIN'),
-      guarded('admin/users', <AdminUsersPage />, 'ADMIN'),
-      guarded('admin/fines', <AdminFinesPage />, 'ADMIN'),
-      guarded('admin/policy', <AdminPolicyPage />, 'ADMIN'),
-    ],
-  },
-])
+// errorElement on the layout catches its own crash; on each page it keeps the layout around the error.
+// Not a pathless wrapper route: that would drop the outlet context UserLayout hands to HomePage.
+function withErrorPage({ element, children }) {
+  const errorElement = <RouteErrorPage />
+  return { element, errorElement, children: children.map((route) => ({ ...route, errorElement })) }
+}
+
+export const router = createBrowserRouter(
+  [
+    {
+      // reader site: glass navbar, footer, bottom nav on phones
+      element: <UserLayout />,
+      children: [
+        { index: true, element: <HomePage /> },
+        { path: 'books', element: <CatalogPage /> },
+        { path: 'books/:id', element: <BookDetailPage /> },
+        guarded('me', <ProfilePage />),
+        guarded('me/loans', <MyLoansPage />),
+        guarded('me/fines', <MyFinesPage />),
+        { path: '*', element: <NotFoundPage /> },
+      ],
+    },
+    {
+      // sign-in pages: split screen with the brand panel, no navbar
+      element: <AuthLayout />,
+      children: [
+        { path: 'login', element: <LoginPage /> },
+        { path: 'register', element: <RegisterPage /> },
+        { path: 'forgot-password', element: <ForgotPasswordPage /> },
+        { path: 'reset-password', element: <ResetPasswordPage /> },
+      ],
+    },
+    {
+      // staff area: sidebar layout, only for LIBRARIAN and above
+      element: (
+        <RequireRole role="LIBRARIAN">
+          <AdminLayout />
+        </RequireRole>
+      ),
+      children: [
+        guarded('desk', <DeskPage />, 'LIBRARIAN'),
+        guarded('desk/loans', <DeskLoansPage />, 'LIBRARIAN'),
+        // the old dashboard address: bookmarks land on the first admin page
+        { path: 'admin', element: <Navigate to="/admin/books" replace /> },
+        guarded('admin/books', <AdminBooksPage />, 'ADMIN'),
+        guarded('admin/genres', <AdminGenresPage />, 'ADMIN'),
+        guarded('admin/users', <AdminUsersPage />, 'ADMIN'),
+        guarded('admin/fines', <AdminFinesPage />, 'ADMIN'),
+        guarded('admin/policy', <AdminPolicyPage />, 'ADMIN'),
+      ],
+    },
+  ].map(withErrorPage),
+)

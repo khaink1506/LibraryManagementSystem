@@ -68,20 +68,42 @@ const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x')
   if (url.pathname.startsWith('/api/')) {
     requests.push(url.pathname.slice(4) + url.search)
-    const data = answer(url.pathname.slice(4), url.searchParams)
-    const status = typeof data === 'number' ? data : 200
+    // scenario.api(path, method, body) overrides the mock; undefined falls through, { fail, code, message } is an API error
+    if (scenario.api) {
+      let body = ''
+      req.on('data', (chunk) => (body += chunk))
+      return req.on('end', () => {
+        const own = scenario.api(url.pathname.slice(4), req.method, body, url.searchParams)
+        if (own === undefined) return reply(answer(url.pathname.slice(4), url.searchParams))
+        reply(own)
+      })
+    }
+    return reply(answer(url.pathname.slice(4), url.searchParams))
+  }
+  // scenario.brokenChunk: that lazy page's script is gone, as after a new deploy
+  if (scenario?.brokenChunk && url.pathname.startsWith(`/assets/${scenario.brokenChunk}-`)) {
+    res.writeHead(404)
+    return res.end()
+  }
+  serveFile()
+
+  function reply(data) {
+    const status = data?.fail ?? (typeof data === 'number' ? data : 200)
     const send = () => {
       res.writeHead(status, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(status === 200 ? { success: true, data } : { success: false, message: 'x' }))
+      res.end(JSON.stringify(status === 200 ? { success: true, data } : { success: false, code: data?.code, message: data?.message ?? 'x' }))
     }
     // slowMe: delay for the reader panel calls only
     const delay = url.pathname.startsWith('/api/me/') ? scenario.slowMe : 0
     return delay ? setTimeout(send, delay) : send()
   }
+
+  function serveFile() {
   let file = join(work, 'dist', url.pathname)
   if (!extname(file) || !existsSync(file)) file = join(work, 'dist', 'index.html')
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
   res.end(readFileSync(file))
+  }
 })
 
 // ---------- browser ----------
@@ -183,6 +205,7 @@ after(async () => {
   ws?.close()
   proc?.kill()
   server.close()
+  server.closeAllConnections() // keep-alive sockets would otherwise keep node running
   await sleep(500)
   rmSync(work, { recursive: true, force: true, maxRetries: 5 })
 })
@@ -569,5 +592,217 @@ describe('hoi quy sau lan sua', () => {
         }
       })
     }
+  }
+})
+
+// ---------- release blockers B1-B9 ----------
+describe('hoi quy B1-B9', () => {
+  const me = { id: 7, fullName: 'Người Dùng Thử', email: 'thu@example.test', createdAt: '2026-01-15T03:00:00Z', notifyDueReminders: true }
+  const loan = { id: 11, userId: 7, bookId: 1, bookTitle: 'Sách thử', status: 'ACTIVE', overdue: true, dueDate: '2026-12-20', renewCount: 0 }
+  const paged = (content) => ({ content, page: 0, size: 20, totalElements: content.length, totalPages: 1 })
+
+  const has = (text) => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
+  const see = (text) => waitFor(`document.body.innerText.includes(${JSON.stringify(text)})`, `see "${text}"`)
+  const find = (text, selector) =>
+    `[...document.querySelectorAll('${selector}')].find(e => e.textContent.trim().includes(${JSON.stringify(text)}) && e.checkVisibility())`
+  const click = async (text, selector = 'button, a') => {
+    await waitFor(`!!${find(text, selector)}`, `click "${text}"`)
+    await evaluate(`${find(text, selector)}.click()`)
+  }
+  const dialogGone = () => waitFor(`!document.querySelector('[role=dialog]')`, 'dialog closed')
+
+  // unlike open(), does not expect the reader header: auth, staff and error screens have none
+  async function visit(path, ready, { width = 1366, ...data } = {}) {
+    await cdp('Page.navigate', { url: 'about:blank' })
+    scenario = { ...DEFAULTS, ...data }
+    requests = []
+    pageErrors.length = 0
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 500 })
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: width < 500 })
+    await cdp('Page.navigate', { url: origin + path })
+    await see(ready)
+  }
+
+  // the desk with one reader and one loan; posts records every return request body
+  async function desk({ fineMinor = 50000, rows, returnError, rowsError } = {}) {
+    const posts = []
+    let returned = false
+    await visit('/desk', 'Chưa chọn bạn đọc', {
+      role: 'LIBRARIAN',
+      api(path, method, body) {
+        if (path === '/desk/members') return paged([me])
+        if (path === '/desk/members/7') return { user: me, limits: { maxActive: 2, periodDays: 14, maxRenewals: 1 }, activeLoans: returned ? [] : [loan] }
+        if (path === '/desk/loans') return rowsError ? { fail: 500 } : paged(rows ?? [{ loan, memberName: me.fullName, fineMinor, fineEstimated: fineMinor > 0 }])
+        if (method === 'POST' && path === '/desk/loans/11/return') {
+          posts.push(body)
+          if (returnError) return returnError
+          returned = true
+          return { ...loan, status: 'RETURNED', returnCondition: JSON.parse(body).condition }
+        }
+      },
+    })
+    await evaluate(`document.querySelector('input[placeholder="Email hoặc tên bạn đọc"]').focus()`)
+    await cdp('Input.insertText', { text: 'thu' })
+    await evaluate(`document.querySelector('input[placeholder="Email hoặc tên bạn đọc"]').form.requestSubmit()`)
+    await click('thu@example.test', 'button')
+    await see('Sách thử')
+    return posts
+  }
+  const openDialog = async () => {
+    await click('Nhận trả', 'button')
+    await see('Xác nhận trả')
+  }
+
+  test('B1+B5: all three /me tabs render, with join date and the e-mail wording', async () => {
+    const api = (path) => (path === '/me/stats' ? { booksRead: 3 } : undefined)
+    for (const [tab, ready] of [['', 'Thành viên từ'], ['?tab=security', 'Thành viên từ'], ['?tab=notifications', 'Nhắc hạn trả']]) {
+      await visit(`/me${tab}`, ready, { role: 'MEMBER', api })
+      assert.equal(await has('Đã có lỗi xảy ra'), false, tab)
+      assert.deepEqual(pageErrors, [], tab)
+    }
+    assert.equal(await has('Chuông báo và email nhắc'), true)
+    assert.equal(await has('không gửi email'), false)
+  })
+
+  test('B3: nothing is sent until confirm; dialog has 3 conditions and the server fine', async () => {
+    const posts = await desk()
+    await openDialog()
+    assert.ok(requests.includes('/desk/loans?tab=ACTIVE&userId=7&size=50'), requests.join(' '))
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role=dialog] input[type=radio]')].map(e => e.value)`), ['GOOD', 'DAMAGED', 'LOST'])
+    assert.equal(await evaluate(`document.querySelector('[role=dialog] input:checked').value`), 'GOOD')
+    assert.equal(await has('50.000'), true)
+    assert.equal(await has('Trả đúng hạn'), false)
+    assert.equal(await has('Sách về lại kệ.'), true)
+    assert.equal(await has('đang chờ'), false)
+    await click('Hủy', '[role=dialog] button')
+    await dialogGone()
+    await openDialog()
+    for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await dialogGone()
+    assert.deepEqual(posts, [])
+  })
+
+  for (const [value, label, message] of [['GOOD', 'Tốt', 'Đã nhận trả'], ['DAMAGED', 'Hư hỏng', 'Đã nhận trả'], ['LOST', 'Mất', 'trừ khỏi kho.']]) {
+    test(`B3: confirm ${value} sends one request and refreshes the reader`, async () => {
+      const posts = await desk()
+      await openDialog()
+      await click(label, '[role=dialog] label')
+      await click('Xác nhận trả', 'button')
+      await see('Không có sách nào.')
+      await see(message)
+      await dialogGone()
+      assert.deepEqual(posts, [`{"condition":"${value}"}`])
+      assert.equal(await has('0/2'), true)
+    })
+  }
+
+  test('B3 edge: no fine says on time; double click reads the row once', async () => {
+    await desk({ fineMinor: 0 })
+    // real mouse events: two el.click() in one script run would not let React disable the button in between
+    const at = await evaluate(`(e => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })(${find('Nhận trả', 'button')})`)
+    for (const clickCount of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount })
+    await see('Trả đúng hạn, không bị phạt.')
+    assert.equal(requests.filter((r) => r.startsWith('/desk/loans?')).length, 1)
+  })
+
+  test('B3 error: loan already closed elsewhere: message, no dialog, panel re-read', async () => {
+    const posts = await desk({ rows: [] })
+    const reads = () => requests.filter((r) => r === '/desk/members/7').length
+    const before = reads()
+    await click('Nhận trả', 'button')
+    await see('Lượt mượn này không còn đang mở.')
+    for (let i = 0; i < 40 && reads() === before; i++) await sleep(50)
+    assert.ok(reads() > before)
+    assert.equal(await evaluate(`!!document.querySelector('[role=dialog]')`), false)
+    assert.deepEqual(posts, [])
+  })
+
+  test('B3 error: row request fails: toast, no dialog, button usable again', async () => {
+    const posts = await desk({ rowsError: true })
+    await click('Nhận trả', 'button')
+    await see('Không thể kết nối máy chủ')
+    assert.equal(await evaluate(`!!document.querySelector('[role=dialog]')`), false)
+    assert.equal(await evaluate(`${find('Nhận trả', 'button')}.disabled`), false)
+    assert.deepEqual(posts, [])
+  })
+
+  test('B3 error: server refuses the return: dialog stays with the reason', async () => {
+    await desk({ returnError: { fail: 409, code: 'LOAN_ALREADY_RETURNED', message: 'Lượt mượn đã được trả.' } })
+    await openDialog()
+    await click('Xác nhận trả', 'button')
+    await see('Lượt mượn đã được trả.')
+    assert.equal(await evaluate(`!!document.querySelector('[role=dialog]')`), true)
+  })
+
+  const longBooks = (title) => (path) =>
+    path === '/admin/books' ? paged([{ id: 1, title, author: 'Tác giả', isbn: '9780000000000', totalCopies: 3, availableCopies: 2, genres: [] }]) : undefined
+  for (const [label, title] of [['with spaces', 'Một cuốn sách có tên rất dài '.repeat(5)], ['one long word', 'Khôngcókhoảngtrắng'.repeat(8)]]) {
+    test(`B4: /admin/books at 375px, long title ${label}: no sideways scroll`, async () => {
+      await visit('/admin/books', title.slice(0, 18), { width: 375, role: 'ADMIN', api: longBooks(title) })
+      await sleep(400)
+      assert.equal(await evaluate('document.documentElement.scrollWidth'), 375)
+      assert.equal(await evaluate(`(e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis')([...document.querySelectorAll('button .truncate')].find(e => e.checkVisibility() && e.textContent.startsWith(${JSON.stringify(title.slice(0, 18))})))`), true)
+    })
+  }
+
+  test('B6: no invented testimonial on the four auth pages', async () => {
+    for (const path of ['/login', '/register', '/forgot-password', '/reset-password']) {
+      await visit(path, 'ở mọi nơi')
+      for (const text of ['Minh Anh', 'Đặt sách', 'Bạn đọc từ']) assert.equal(await has(text), false, `${path} ${text}`)
+    }
+  })
+
+  test('B7: footer keeps opening hours, no contact or social columns', async () => {
+    await open('/')
+    const [text, external, columns] = await evaluate(`(f => [f.textContent, f.querySelectorAll('a[href^="http"]').length, f.firstElementChild.children.length])(document.querySelector('footer'))`)
+    assert.match(text, /Giờ mở cửa/)
+    assert.doesNotMatch(text, /Liên hệ|Theo dõi|028 1234|lienhe@|Đường Sách/)
+    assert.equal(external, 0)
+    assert.equal(columns, 2)
+  })
+
+  for (const [role, path] of [['MEMBER', '/desk'], ['MEMBER', '/desk/loans'], ['MEMBER', '/admin/books'], ['LIBRARIAN', '/admin/books'], ['LIBRARIAN', '/admin/policy']]) {
+    test(`B8: ${role} on ${path} gets a title and a way home, no staff data requested`, async () => {
+      await visit(path, 'Không có quyền truy cập', { role })
+      assert.deepEqual(requests.filter((r) => /^\/(desk|admin)/.test(r)), [])
+      await click('Về trang chủ', 'a')
+      await waitFor(`location.pathname === '/'`)
+    })
+  }
+
+  // the text a reader sees must be the Vietnamese page, never React Router's or the exception itself
+  async function assertErrorPage() {
+    const text = await evaluate('document.body.innerText')
+    assert.doesNotMatch(text, /Unexpected Application Error|TypeError|ReferenceError|is not a function|Cannot read|dynamically imported|\bat \S+:\d+/)
+    assert.equal(await evaluate(`!!${find('Tải lại trang', 'button')} && !!document.querySelector('[role=alert] a[href="/"]')`), true)
+  }
+
+  test('B2: a page that throws keeps the header, and navigating away recovers', async () => {
+    const api = (path) => (path === '/me/fines' ? { unpaidTotalMinor: 0 } : undefined)
+    await visit('/me/fines', 'Đã có lỗi xảy ra', { role: 'MEMBER', api })
+    await assertErrorPage()
+    assert.equal(await evaluate(`!!document.querySelector('header')`), true)
+    await evaluate(`document.querySelector('header nav a[href="/books"]').click()`)
+    await waitFor(`location.pathname === '/books' && !document.body.innerText.includes('Đã có lỗi xảy ra')`)
+  })
+
+  for (const [role, path] of [['MEMBER', '/'], ['ADMIN', '/admin/books']]) {
+    test(`B2: the layout itself throws on ${path}: Vietnamese error page`, async () => {
+      // a number as the name crashes Avatar, which both layouts render
+      await visit(path, 'Đã có lỗi xảy ra', { role, name: 5 })
+      await assertErrorPage()
+    })
+  }
+
+  for (const [chunk, role, path, layout] of [['ProfilePage', 'MEMBER', '/me', 'header'], ['AdminBooksPage', 'ADMIN', '/admin/books', 'aside']]) {
+    test(`B2: lazy chunk of ${chunk} missing: error page inside the layout, reload recovers`, async () => {
+      await visit(path, 'Đã có lỗi xảy ra', { role, brokenChunk: chunk })
+      await assertErrorPage()
+      assert.equal(await evaluate(`!!document.querySelector('${layout}')`), true)
+      scenario.brokenChunk = null
+      await click('Tải lại trang', 'button')
+      await waitFor(`!!document.querySelector('h1') && !document.body.innerText.includes('Đã có lỗi xảy ra')`, 'recovered')
+    })
   }
 })

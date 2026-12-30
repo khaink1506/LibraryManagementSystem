@@ -48,7 +48,7 @@ function useSubmit(action, onDone) {
 }
 
 const CONDITION_HINTS = {
-  GOOD: 'Sách về lại kệ, hoặc chuyển cho người đang chờ.',
+  GOOD: 'Sách về lại kệ.',
   DAMAGED: 'Ghi nhận hư hỏng; sách vẫn về lại kệ.',
   LOST: 'Sách bị trừ khỏi kho (tổng số bản giảm 1), không về lại kệ.',
 }

@@ -22,7 +22,7 @@ export default function DeskPage() {
   const [memberId, setMemberId] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
-  // every desk action: show the outcome, then re-read the member and the hold shelf from the server
+  // every desk action: show the outcome, then re-read the member from the server
   async function run(action, successMessage) {
     try {
       await action()

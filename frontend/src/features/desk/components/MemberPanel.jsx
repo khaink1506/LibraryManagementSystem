@@ -1,11 +1,14 @@
 import Button from '@mui/material/Button'
 import { RefreshCw, Undo2 } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { toApiError } from '../../../api/errors'
 import { loanApi } from '../../../api/loanApi'
 import { useApiData } from '../../../api/useApiData'
 import Avatar from '../../../components/Avatar'
 import { ErrorState } from '../../../components/StatusStates'
+import { toast } from '../../../lib/toast'
 import LoanRow from '../../loans/components/LoanRow'
+import { ReturnLoanDialog } from './LoanActionDialogs'
 import WalkInLoan from './WalkInLoan'
 
 function SectionTitle({ children, count }) {
@@ -23,6 +26,35 @@ export default function MemberPanel({ userId, refreshKey, run }) {
   // without remounting (a remount would blank the panel on every click)
   const load = useCallback(() => loanApi.member(userId), [userId, refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const { data: member, error, loading, reload } = useApiData(load)
+  // the loan being returned, as a DeskLoanRow: only the server's row carries the fine the dialog previews
+  const [returnRow, setReturnRow] = useState(null)
+  const [opening, setOpening] = useState(false)
+
+  async function openReturn(loanId) {
+    setOpening(true)
+    try {
+      const page = await loanApi.deskLoans({ tab: 'ACTIVE', userId, size: 50 })
+      const row = page.content.find((item) => item.loan.id === loanId)
+      if (row) {
+        setReturnRow(row)
+      } else {
+        toast.error('Lượt mượn này không còn đang mở.')
+        reload()
+      }
+    } catch (apiError) {
+      toast.error(toApiError(apiError).message)
+    }
+    setOpening(false)
+  }
+
+  // the dialog has already returned the book; run() only shows the toast and refreshes the panels
+  function returned(loan) {
+    setReturnRow(null)
+    run(
+      async () => loan,
+      loan.returnCondition === 'LOST' ? `Đã ghi nhận mất "${loan.bookTitle}" và trừ khỏi kho.` : `Đã nhận trả "${loan.bookTitle}".`,
+    )
+  }
 
   if (loading && !member) {
     return (
@@ -73,7 +105,8 @@ export default function MemberPanel({ userId, refreshKey, run }) {
                     size="small"
                     variant="contained"
                     startIcon={<Undo2 size={15} />}
-                    onClick={() => run(() => loanApi.returnLoan(loan.id), `Đã nhận trả "${loan.bookTitle}".`)}
+                    onClick={() => openReturn(loan.id)}
+                    disabled={opening}
                   >
                     Nhận trả
                   </Button>
@@ -88,6 +121,8 @@ export default function MemberPanel({ userId, refreshKey, run }) {
         <h3 className="mb-3 text-sm font-semibold">Cho mượn sách trên kệ</h3>
         <WalkInLoan onLend={(bookId) => run(() => loanApi.checkout(user.id, bookId), 'Đã cho mượn.')} />
       </section>
+
+      {returnRow && <ReturnLoanDialog row={returnRow} onClose={() => setReturnRow(null)} onDone={returned} />}
     </div>
   )
 }
