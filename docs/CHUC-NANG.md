@@ -282,6 +282,7 @@ Công thức (`util/FineCalculator.java`): `phạt = min(max(0, số ngày trễ
 
 | Tiện ích | Mô tả |
 |---|---|
+| Tổng quan quản trị | Màn hình `/admin`, chỉ ADMIN (`features/admin/pages/AdminDashboardPage.jsx`): 6 ô số liệu và 2 danh sách, dùng lại `GET /api/admin/books`, `/api/admin/users`, `/api/desk/loans`, `/api/admin/fines/summary`, `/api/books/popular`; không có API riêng |
 | Chuông thông báo | Chỉ ở giao diện (`components/layout/NotificationBell.jsx`): dựng lại từ sách đang mượn và phạt (`GET /api/me/loans`, `GET /api/me/fines`); báo sách quá hạn, đến hạn trong 3 ngày, và nợ phạt. Tắt "nhắc hạn" thì ẩn phần sách, vẫn báo phạt. Không có trạng thái đã đọc |
 | Thống kê cá nhân, sách phổ biến | `GET /api/me/stats` (số sách đã trả), `GET /api/books/popular` |
 | Ảnh bìa và ảnh đại diện | `GET /api/covers/{name}`, `GET /api/avatars/{name}` (`controller/common/ImageController.java`) |

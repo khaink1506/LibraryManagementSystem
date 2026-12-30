@@ -5,6 +5,7 @@ import {
   Compass,
   ConciergeBell,
   FolderTree,
+  LayoutDashboard,
   Library,
   Receipt,
   Settings,
@@ -36,6 +37,10 @@ export const ACCOUNT_LINKS = [
 
 // sidebar of the staff area, grouped into sections
 export const STAFF_SECTIONS = [
+  {
+    title: 'Tổng quan',
+    links: [{ to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, role: 'ADMIN', end: true }],
+  },
   {
     title: 'Lưu thông',
     links: [
@@ -92,7 +97,7 @@ export function allLinks(user) {
 
 // first staff page the user can open, or null for members/visitors
 export function staffHome(user) {
-  if (hasRole(user, 'ADMIN')) return '/admin/books'
+  if (hasRole(user, 'ADMIN')) return '/admin'
   if (hasRole(user, 'LIBRARIAN')) return '/desk'
   return null
 }

@@ -38,6 +38,12 @@ const GENRES = ['Văn học', 'Khoa học viễn tưởng và giả tưởng cho
 
 let scenario
 let requests = []
+// { hang: true } calls stay open until the next page, or they use up the browser's 6 sockets per host
+const hung = new Set()
+const dropHung = () => {
+  for (const res of hung) res.destroy()
+  hung.clear()
+}
 const DEFAULTS = { role: null, name: 'An', library: 30, popular: 6, genres: 9, loan: true, fail: [], slowMe: 0 }
 
 function answer(path, query) {
@@ -88,7 +94,7 @@ const server = createServer((req, res) => {
   serveFile()
 
   function reply(data) {
-    if (data?.hang) return // never answers: the call stays pending
+    if (data?.hang) return void hung.add(res) // never answers: the call stays pending
     const status = data?.fail ?? (typeof data === 'number' ? data : 200)
     const send = () => {
       res.writeHead(status, { 'content-type': 'application/json' })
@@ -114,8 +120,11 @@ const pending = new Map()
 const pageErrors = []
 const cdp = (method, params = {}) =>
   new Promise((resolve, reject) => {
-    pending.set(++seq, { resolve, reject })
-    ws.send(JSON.stringify({ id: seq, method, params }))
+    const id = ++seq
+    // A dead browser must fail the test, not hang the suite.
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`cdp timeout ${method}`)) }, 15000)
+    pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v) }, reject: (e) => { clearTimeout(timer); reject(e) } })
+    ws.send(JSON.stringify({ id, method, params }))
   })
 
 async function evaluate(expression) {
@@ -134,6 +143,7 @@ async function waitFor(expression, what = expression) {
 
 async function open(path = '/', { width = 1366, height = 768, touch = false, dark = false, ...data } = {}) {
   await cdp('Page.navigate', { url: 'about:blank' })
+  dropHung()
   scenario = { ...DEFAULTS, ...data }
   requests = []
   await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch })
@@ -615,6 +625,7 @@ describe('hoi quy B1-B9', () => {
   // unlike open(), does not expect the reader header: auth, staff and error screens have none
   async function visit(path, ready, { width = 1366, ...data } = {}) {
     await cdp('Page.navigate', { url: 'about:blank' })
+    dropHung()
     scenario = { ...DEFAULTS, ...data }
     requests = []
     pageErrors.length = 0
@@ -818,6 +829,228 @@ describe('hoi quy B1-B9', () => {
     })
   }
 
+  test('dashboard: ADMIN sees counts, money and lists; a failed source only blanks its tile', async () => {
+    const total = (n) => ({ content: [], page: 0, size: 1, totalElements: n, totalPages: n })
+    const loan = { id: 11, bookTitle: 'Sách thử', status: 'ACTIVE', overdue: true, borrowedAt: '2026-12-01T03:00:00Z', dueDate: '2026-12-15' }
+    const api = (path, method, body, query) => {
+      if (path === '/admin/books') return total(1234)
+      if (path === '/admin/fines/summary') return { outstandingMinor: 45000, outstandingCount: 3, collectedThisMonthMinor: 120000, waivedMinor: 0, waivedCount: 0 }
+      if (path !== '/desk/loans') return undefined
+      if (query.get('tab') === 'ACTIVE') return total(8)
+      if (query.get('tab') === 'OVERDUE') return total(2)
+      return { ...total(1), content: [{ loan, memberName: 'Bạn Thử' }] }
+    }
+    await visit('/admin', 'Lượt mượn gần đây', { role: 'ADMIN', api, fail: ['/admin/users'] })
+    for (const text of ['Bạn Thử', 'Quá hạn', 'Sách số 1', 'Sách số 5']) await see(text)
+    await waitFor(`!document.querySelector('main .skeleton')`)
+    const tiles = await evaluate(`[...document.querySelectorAll('main a.card')].map(a => [a.getAttribute('href'), a.querySelectorAll('p')[1].textContent.replace(/\\s/g, ' ')])`)
+    assert.deepEqual(tiles, [
+      ['/admin/books?status=ACTIVE', '1.234'],
+      ['/admin/users?role=MEMBER', '—'],
+      ['/desk/loans?tab=ACTIVE', '8'],
+      ['/desk/loans?tab=OVERDUE', '2'],
+      ['/admin/fines', '45.000 ₫'],
+      ['/admin/fines?status=PAID', '120.000 ₫'],
+    ])
+    assert.equal(await has('Sách số 6'), false)
+  })
+
+  // ---------- dashboard /admin ----------
+  const SOURCES = ['titles', 'members', 'active', 'overdue', 'fines', 'recent', 'popular']
+  const sourceOf = (path, query) => {
+    if (path === '/admin/books') return 'titles'
+    if (path === '/admin/users') return 'members'
+    if (path === '/admin/fines/summary') return 'fines'
+    if (path === '/books/popular') return 'popular'
+    if (path === '/desk/loans') return { ACTIVE: 'active', OVERDUE: 'overdue' }[query.get('tab')] ?? 'recent'
+  }
+  const counted = (n, content = []) => ({ content, page: 0, size: 1, totalElements: n, totalPages: n })
+  const summary = { outstandingMinor: 45000, outstandingCount: 3, collectedThisMonthMinor: 120000, waivedMinor: 7000, waivedCount: 2 }
+  const recentRow = (id, bookTitle, extra) => ({
+    memberName: `Bạn đọc ${id}`,
+    loan: { id, bookTitle, status: 'ACTIVE', overdue: false, borrowedAt: '2026-12-01T03:00:00Z', dueDate: '2030-01-01', ...extra },
+  })
+  const FULL = {
+    titles: counted(1234),
+    members: counted(56),
+    active: counted(8),
+    overdue: counted(2),
+    fines: summary,
+    recent: counted(1, [recentRow(1, 'Sách thử')]),
+    popular: [{ id: 1, title: 'Sách số 1', author: 'Tác giả 1' }],
+  }
+  const VALUES = ['1.234', '56', '8', '2', '45.000 ₫', '120.000 ₫']
+  // `pick(source)` overrides one source of the full data set
+  const dashApi = (pick = () => undefined) => (path, method, body, query) => {
+    const source = sourceOf(path, query)
+    return source && (pick(source) ?? FULL[source])
+  }
+  const tileValues = () => evaluate(`[...document.querySelectorAll('main a.card')].map(a => a.querySelectorAll('p')[1].textContent.replace(/\\s/g, ' '))`)
+  const listCards = () => evaluate(`[...document.querySelectorAll('main section.card')].map(s => s.innerText)`)
+  const dashboard = async (pick, options = {}) => {
+    await visit('/admin', 'Lượt mượn gần đây', { role: 'ADMIN', api: dashApi(pick), ...options })
+    await waitFor(`!document.querySelector('main .skeleton')`)
+  }
+  const staffRequests = () => requests.filter((r) => /^\/(desk|admin)/.test(r))
+
+  test('dashboard: exactly the 7 expected requests, with their filters', async () => {
+    await dashboard()
+    await sleep(300)
+    assert.deepEqual(requests.filter((r) => !r.startsWith('/auth')).sort(), [
+      '/admin/books?status=ACTIVE&size=1',
+      '/admin/fines/summary',
+      '/admin/users?role=MEMBER&size=1',
+      '/books/popular',
+      '/desk/loans?size=5',
+      '/desk/loans?tab=ACTIVE&size=1',
+      '/desk/loans?tab=OVERDUE&size=1',
+    ])
+    assert.deepEqual(await tileValues(), VALUES)
+    assert.equal(await has('3 khoản chưa trả đủ'), true)
+    assert.equal(await evaluate(`document.querySelector('main section.card a').getAttribute('href')`), '/desk/loans')
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('dashboard loading: every tile and both lists show a skeleton, no fake numbers', async () => {
+    await visit('/admin', 'Lượt mượn gần đây', { role: 'ADMIN', api: dashApi(() => ({ hang: true })) })
+    assert.equal(await evaluate(`document.querySelectorAll('main a.card .skeleton').length`), 6)
+    assert.equal(await evaluate(`document.querySelectorAll('main section.card .skeleton').length`), 2)
+    assert.deepEqual(await tileValues(), ['', '', '', '', '', ''])
+    assert.equal(await has('Chưa có lượt mượn nào.'), false)
+    assert.equal(await has('khoản chưa trả đủ'), false)
+    assert.equal(await evaluate(`document.querySelectorAll('main [role=alert]').length`), 0)
+  })
+
+  test('dashboard empty library: zeros, two empty states, overdue tile not red', async () => {
+    const none = { titles: counted(0), members: counted(0), active: counted(0), overdue: counted(0), recent: counted(0), popular: [] }
+    await dashboard((s) => (s === 'fines' ? { ...summary, outstandingMinor: 0, outstandingCount: 0, collectedThisMonthMinor: 0 } : none[s]))
+    assert.deepEqual(await tileValues(), ['0', '0', '0', '0', '0 ₫', '0 ₫'])
+    for (const text of ['Chưa có lượt mượn nào.', '30 ngày qua chưa có ai mượn sách.', '0 khoản chưa trả đủ']) assert.equal(await has(text), true, text)
+    assert.equal(await evaluate(`document.querySelector('main a[href="/desk/loans?tab=OVERDUE"] span').className.includes('d92d20')`), false)
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('dashboard: overdue above zero is red', async () => {
+    await dashboard()
+    assert.equal(await evaluate(`document.querySelector('main a[href="/desk/loans?tab=OVERDUE"] span').className.includes('d92d20')`), true)
+  })
+
+  test('dashboard limits: huge numbers, at most 5 popular books, 375px with long names has no sideways scroll', async () => {
+    const long = 'Khôngcókhoảngtrắng'.repeat(10)
+    const big = {
+      titles: counted(1234567),
+      fines: { ...summary, outstandingMinor: 9876543210, outstandingCount: 12345 },
+      recent: counted(5, [1, 2, 3, 4, 5].map((i) => ({ ...recentRow(i, long), memberName: long }))),
+      popular: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, title: `${long} ${i}`, author: long })),
+    }
+    await dashboard((s) => big[s], { width: 375 })
+    await sleep(400)
+    const values = await tileValues()
+    assert.equal(values[0], '1.234.567')
+    assert.equal(values[4], '9.876.543.210 ₫')
+    assert.equal(await has('12.345 khoản chưa trả đủ'), true)
+    assert.equal(await evaluate(`document.querySelectorAll('main section.card:last-child li').length`), 5)
+    assert.equal(await evaluate('document.documentElement.scrollWidth'), 375)
+  })
+
+  test('dashboard chips: overdue is what the server says, returned loans keep their condition', async () => {
+    const rows = [
+      // past due date but the server (library time zone) does not call it overdue yet
+      recentRow(1, 'Sách A', { dueDate: '2020-01-01', overdue: false }),
+      recentRow(2, 'Sách B', { overdue: true }),
+      recentRow(3, 'Sách C', { status: 'RETURNED', returnCondition: 'LOST' }),
+      recentRow(4, 'Sách D', { status: 'RETURNED', returnCondition: 'GOOD' }),
+    ]
+    await dashboard((s) => (s === 'recent' ? counted(4, rows) : undefined))
+    const chips = await evaluate(`[...document.querySelectorAll('main section.card:first-child li')].map(li => li.lastElementChild.textContent.trim())`)
+    assert.deepEqual(chips, ['Đang mượn', 'Quá hạn', 'Đã trả · Mất', 'Đã trả'])
+  })
+
+  // which tiles turn into a dash and which list card shows the error, per failed source
+  const BLANKS = { titles: [0], members: [1], active: [2], overdue: [3], fines: [4, 5], recent: [], popular: [] }
+  for (const broken of SOURCES) {
+    test(`dashboard error: only "${broken}" fails, the rest of the page is still there`, async () => {
+      await dashboard((s) => (s === broken ? { fail: 500 } : undefined))
+      assert.deepEqual(await tileValues(), VALUES.map((v, i) => (BLANKS[broken].includes(i) ? '—' : v)))
+      const [recent, popular] = await listCards()
+      assert.equal(recent.includes('Không thể kết nối máy chủ'), broken === 'recent', recent)
+      assert.equal(recent.includes('Sách thử'), broken !== 'recent')
+      assert.equal(popular.includes('Không thể kết nối máy chủ'), broken === 'popular', popular)
+      assert.equal(popular.includes('Sách số 1'), broken !== 'popular')
+      if (broken === 'fines') assert.equal(await has('khoản chưa trả đủ'), false)
+      assert.deepEqual(pageErrors, [])
+    })
+  }
+
+  test('dashboard error: everything fails with a server message, then "Thử lại" recovers a list', async () => {
+    let down = true
+    await dashboard(() => (down ? { fail: 503, code: 'DOWN', message: 'Máy chủ đang bảo trì.' } : undefined))
+    assert.deepEqual(await tileValues(), ['—', '—', '—', '—', '—', '—'])
+    assert.equal(await evaluate(`document.querySelectorAll('main [role=alert]').length`), 2)
+    assert.equal(await has('Máy chủ đang bảo trì.'), true)
+    down = false
+    await click('Thử lại', 'main section.card button')
+    await see('Sách thử')
+    assert.equal(await evaluate(`document.querySelectorAll('main [role=alert]').length`), 1)
+    assert.deepEqual(pageErrors, [])
+  })
+
+  for (const [href, sent] of [
+    ['/admin/books?status=ACTIVE', /^\/admin\/books\?.*status=ACTIVE/],
+    ['/admin/users?role=MEMBER', /^\/admin\/users\?.*role=MEMBER/],
+    ['/desk/loans?tab=ACTIVE', /^\/desk\/loans\?tab=ACTIVE&page=0/],
+    ['/desk/loans?tab=OVERDUE', /^\/desk\/loans\?tab=OVERDUE&page=0/],
+    ['/admin/fines?status=PAID', /^\/admin\/fines\?status=PAID/],
+  ]) {
+    test(`dashboard: tile ${href} opens the filtered page`, async () => {
+      await dashboard()
+      requests = []
+      await evaluate(`document.querySelector('main a.card[href="${href}"]').click()`)
+      for (let i = 0; i < 100 && !requests.some((r) => sent.test(r)); i++) await sleep(50)
+      assert.ok(requests.some((r) => sent.test(r)), requests.join(' '))
+      assert.equal(await evaluate('location.pathname + location.search'), href)
+    })
+  }
+
+  test('guest on /admin goes to login, no staff data requested', async () => {
+    await visit('/admin', 'ở mọi nơi')
+    await waitFor(`location.pathname === '/login'`)
+    await sleep(300)
+    assert.deepEqual(staffRequests(), [])
+  })
+
+  const sidebar = () => evaluate(`[...document.querySelectorAll('aside nav a')].map(a => [a.textContent, a.getAttribute('aria-current')])`)
+  test('sidebar: "Tổng quan" comes first, active on /admin only', async () => {
+    await dashboard()
+    let links = await sidebar()
+    assert.deepEqual(links[0], ['Tổng quan', 'page'])
+    assert.equal(links.filter(([, current]) => current).length, 1)
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Breadcrumb"] [aria-current=page]').textContent`), 'Tổng quan')
+    await visit('/admin/books', 'Sách', { role: 'ADMIN' })
+    await waitFor(`!!document.querySelector('aside nav a[href="/admin/books"][aria-current=page]')`)
+    links = await sidebar()
+    assert.deepEqual(links[0], ['Tổng quan', null])
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Breadcrumb"] a').getAttribute('href')`), '/admin')
+  })
+
+  test('sidebar: LIBRARIAN has no "Tổng quan" and keeps /desk as home', async () => {
+    await visit('/desk', 'Chưa chọn bạn đọc', { role: 'LIBRARIAN' })
+    assert.equal((await sidebar()).some(([label]) => label === 'Tổng quan'), false)
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Breadcrumb"] a').getAttribute('href')`), '/desk')
+  })
+
+  test('fines page keeps its 3 summary tiles (plain, not links) after StatTile moved out', async () => {
+    const api = (path) => (path === '/admin/fines/summary' ? summary : path === '/admin/fines' ? paged([]) : undefined)
+    await visit('/admin/fines', 'Đang nợ', { role: 'ADMIN', api })
+    const tiles = await evaluate(`[...document.querySelectorAll('main div.card')].filter(c => c.querySelector('p.text-2xl')).map(c => [c.tagName, ...[...c.querySelectorAll('p')].map(p => p.textContent.replace(/\\s/g, ' '))])`)
+    assert.deepEqual(tiles, [
+      ['DIV', 'Đang nợ', '45.000 ₫', '3 khoản chưa trả đủ'],
+      ['DIV', 'Đã thu tháng này', '120.000 ₫', 'Online và tại quầy'],
+      ['DIV', 'Đã miễn', '7.000 ₫', '2 khoản'],
+    ])
+    assert.equal(await evaluate(`document.querySelectorAll('main a.card').length`), 0)
+  })
+
   test('B6: no invented testimonial on the four auth pages', async () => {
     for (const path of ['/login', '/register', '/forgot-password', '/reset-password']) {
       await visit(path, 'ở mọi nơi')
@@ -834,7 +1067,7 @@ describe('hoi quy B1-B9', () => {
     assert.equal(columns, 2)
   })
 
-  for (const [role, path] of [['MEMBER', '/desk'], ['MEMBER', '/desk/loans'], ['MEMBER', '/admin/books'], ['LIBRARIAN', '/admin/books'], ['LIBRARIAN', '/admin/policy']]) {
+  for (const [role, path] of [['MEMBER', '/desk'], ['MEMBER', '/desk/loans'], ['MEMBER', '/admin'], ['MEMBER', '/admin/books'], ['LIBRARIAN', '/admin'], ['LIBRARIAN', '/admin/books'], ['LIBRARIAN', '/admin/policy']]) {
     test(`B8: ${role} on ${path} gets a title and a way home, no staff data requested`, async () => {
       await visit(path, 'Không có quyền truy cập', { role })
       assert.deepEqual(requests.filter((r) => /^\/(desk|admin)/.test(r)), [])

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 import NotFoundPage from '../components/NotFoundPage.jsx'
 import RequireRole from '../components/RequireRole.jsx'
 import RouteErrorPage from '../components/RouteErrorPage.jsx'
@@ -14,6 +14,7 @@ import HomePage from '../features/catalog/pages/HomePage.jsx'
 import MyLoansPage from '../features/loans/pages/MyLoansPage.jsx'
 import {
   AdminBooksPage,
+  AdminDashboardPage,
   AdminFinesPage,
   AdminGenresPage,
   AdminPolicyPage,
@@ -72,8 +73,7 @@ export const router = createBrowserRouter(
       children: [
         guarded('desk', <DeskPage />, 'LIBRARIAN'),
         guarded('desk/loans', <DeskLoansPage />, 'LIBRARIAN'),
-        // the old dashboard address: bookmarks land on the first admin page
-        { path: 'admin', element: <Navigate to="/admin/books" replace /> },
+        guarded('admin', <AdminDashboardPage />, 'ADMIN'),
         guarded('admin/books', <AdminBooksPage />, 'ADMIN'),
         guarded('admin/genres', <AdminGenresPage />, 'ADMIN'),
         guarded('admin/users', <AdminUsersPage />, 'ADMIN'),

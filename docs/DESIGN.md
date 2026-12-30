@@ -59,11 +59,12 @@ Xây dựng ứng dụng web giúp một thư viện quản lý sách, bạn đ�
 | Danh mục | Sách (ISBN, bìa, mô tả), nhiều tác giả theo thứ tự, tồn kho theo **số lượng bản** của mỗi đầu sách, cây thể loại nhiều cấp, một sách thuộc nhiều thể loại |
 | Lưu thông | Cho mượn tại quầy, nhận trả (ghi tình trạng Tốt / Hư hỏng / Mất), gia hạn online và tại quầy. Giới hạn mượn như nhau cho mọi bạn đọc, đặt bằng cấu hình |
 | Phạt | Phạt trả trễ theo quy tắc cấu hình được, tích lũy mỗi ngày khi sách còn chưa trả; thu tiền tại quầy (tiền mặt, chuyển khoản), miễn phạt; nợ vượt ngưỡng thì chặn mượn |
+| Tổng quan quản trị | Trang `/admin`, chỉ ADMIN: 6 số liệu (đầu sách đang hiện, bạn đọc, đang mượn, quá hạn, nợ phạt chưa thu, đã thu tháng này), lượt mượn gần đây, sách mượn nhiều 30 ngày; không biểu đồ |
 | Thông báo | Email nhắc sắp đến hạn và quá hạn mỗi ngày, email đặt lại mật khẩu, gửi qua hàng đợi RabbitMQ (thử lại, hàng đợi lỗi); chuông thông báo trong ứng dụng |
 
 **Ngoài phạm vi**
 
-- Đặt trước / giữ sách, gói thành viên, thanh toán online, đánh giá, danh sách yêu thích, thống kê, xuất CSV, đăng nhập Google.
+- Đặt trước / giữ sách, gói thành viên, thanh toán online, đánh giá, danh sách yêu thích, báo cáo / thống kê nâng cao (biểu đồ, xu hướng), xuất CSV, đăng nhập Google.
 - Quản lý từng bản sách theo mã vạch; đa tiền tệ (chỉ dùng VND).
 - Thu phí hư hỏng hoặc mất sách: chỉ ghi nhận tình trạng và trừ kho, không tạo khoản phí.
 
