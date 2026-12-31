@@ -1,6 +1,7 @@
 -- Sample data for the dev profile only (spring.flyway.locations in application.yml): 8 genres and 50 books.
 -- Repeatable, so it never takes a version number from db/migration. It runs again whenever this file changes, hence it
--- only adds what is missing: a book whose ISBN exists is left untouched, and so are existing authors and genres.
+-- only adds what is missing: a book whose ISBN exists is left untouched (except the old cover link below), and so are
+-- existing authors and genres.
 
 INSERT INTO genres (name, icon, color, created_at, updated_at)
 SELECT s.name, s.icon, s.color, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
@@ -129,6 +130,13 @@ INSERT INTO seed_books (isbn, title, author, publisher, published_year, genre, d
     ('9780201835953', 'The Mythical Man-Month', 'Frederick P. Brooks Jr.', 'Addison-Wesley', 1995, 'Công nghệ',
      'Những bài học về quản lý dự án phần mềm.');
 
+-- covers ship with the frontend (public/seed-covers). Move books seeded with the old Open Library link; a cover
+-- changed by an admin does not match and is left alone
+UPDATE books b
+JOIN seed_books s ON s.isbn = b.isbn
+SET b.cover_url = CONCAT('/seed-covers/', b.isbn, '.jpg'), b.updated_at = UTC_TIMESTAMP(6)
+WHERE b.cover_url = CONCAT('https://covers.openlibrary.org/b/isbn/', b.isbn, '-L.jpg?default=false');
+
 -- everything below is only for books that are not there yet
 DELETE FROM seed_books WHERE isbn IN (SELECT isbn FROM books WHERE isbn IS NOT NULL);
 
@@ -146,7 +154,7 @@ WHERE NOT EXISTS (SELECT 1 FROM authors a WHERE a.name = s.name);
 INSERT INTO books (isbn, title, author, publisher, published_year, language, description, cover_url,
                    total_copies, available_copies, created_at, updated_at)
 SELECT isbn, title, author, publisher, published_year, 'Tiếng Anh', description,
-       CONCAT('https://covers.openlibrary.org/b/isbn/', isbn, '-L.jpg?default=false'),
+       CONCAT('/seed-covers/', isbn, '.jpg'),
        3, 3, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
 FROM seed_books;
 

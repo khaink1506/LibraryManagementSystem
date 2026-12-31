@@ -4,6 +4,8 @@
 # backend
 backend/target/
 backend/uploads/
+# same folder when the backend is started from the repository root
+/uploads/
 
 # frontend
 frontend/node_modules/

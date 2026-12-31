@@ -843,7 +843,7 @@ Quy ước chung: mọi mốc thời gian là `DATETIME(6)`, lưu theo **UTC**. 
 | published_year | INT | NULL, 1000–2100 | Năm xuất bản |
 | language | VARCHAR(50) | NULL | Ngôn ngữ |
 | description | VARCHAR(4000) | NULL | Mô tả |
-| cover_url | VARCHAR(500) | NULL | Ảnh bìa (http/https hoặc ảnh đã tải lên) |
+| cover_url | VARCHAR(500) | NULL | Ảnh bìa (http/https, ảnh đã tải lên hoặc ảnh sách mẫu `/seed-covers/{isbn}.jpg`) |
 | total_copies | INT | NOT NULL | Tổng số bản |
 | available_copies | INT | NOT NULL | Số bản trên kệ |
 | loan_count | INT | NOT NULL, mặc định 0 | Số lần được mượn |

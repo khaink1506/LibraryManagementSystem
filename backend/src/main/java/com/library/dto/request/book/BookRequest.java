@@ -49,10 +49,10 @@ public class BookRequest {
 	@Size(max = 4000, message = "Mô tả tối đa 4000 ký tự")
 	private String description;
 
-	// only http(s) or a cover uploaded here (POST /api/admin/books/cover): a "javascript:" URL would be dangerous
-	// if ever rendered as a link
+	// only http(s), a cover uploaded here (POST /api/admin/books/cover) or a sample-book cover shipped in
+	// frontend/public/seed-covers: a "javascript:" URL would be dangerous if ever rendered as a link
 	@Size(max = 500, message = "Đường dẫn ảnh bìa tối đa 500 ký tự")
-	@Pattern(regexp = "https?://\\S+|/api/covers/[0-9a-f]{32}\\.(jpg|png|webp)", message = "Ảnh bìa phải là đường dẫn http(s) hoặc ảnh đã tải lên")
+	@Pattern(regexp = "https?://\\S+|/api/covers/[0-9a-f]{32}\\.(jpg|png|webp)|/seed-covers/\\d{13}\\.jpg", message = "Ảnh bìa phải là đường dẫn http(s), ảnh đã tải lên hoặc ảnh sách mẫu")
 	private String coverUrl;
 
 	private Set<Long> genreIds = Set.of(); // default for an absent field: the setter is not called then

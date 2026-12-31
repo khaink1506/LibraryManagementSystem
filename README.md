@@ -14,9 +14,10 @@
 4. [Cách 1: Chạy toàn bộ bằng Docker](#cách-1-chạy-toàn-bộ-bằng-docker)
 5. [Cách 2: Chạy chế độ phát triển](#cách-2-chạy-chế-độ-phát-triển)
 6. [Tài khoản và dùng thử](#tài-khoản-và-dùng-thử)
-7. [Biến môi trường](#biến-môi-trường)
-8. [Xử lý sự cố](#xử-lý-sự-cố)
-9. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+7. [Chuyển sang máy khác](#chuyển-sang-máy-khác)
+8. [Biến môi trường](#biến-môi-trường)
+9. [Xử lý sự cố](#xử-lý-sự-cố)
+10. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 
 ## Tính năng
 
@@ -108,7 +109,7 @@ Mở **http://localhost:8081** (cổng lấy từ `APP_PORT` trong `.env`).
 
 - Gồm 3 container: `mysql` (không mở cổng ra ngoài), `backend` (Spring Boot), `frontend` (nginx phục vụ giao diện và chuyển tiếp `/api` sang backend).
 - Lần đầu build mất vài phút. Khi backend khởi động, Flyway tự tạo bảng (các migration V1 → V23).
-- Dữ liệu nằm trong volume `mysql-prod-data`, còn ảnh đại diện nằm trong `uploads-prod-data`. Hai volume này tách riêng với dữ liệu của Cách 2.
+- Dữ liệu nằm trong volume `mysql-prod-data`, còn ảnh đại diện và ảnh bìa tải lên nằm trong `uploads-prod-data`. Hai volume này tách riêng với dữ liệu của Cách 2.
 
 Các lệnh thường dùng:
 
@@ -167,6 +168,23 @@ cd frontend && npm run lint && npm run build
 
 **Gợi ý thử một vòng nghiệp vụ:** admin thêm sách → thủ thư cho bạn đọc mượn ở **Mượn / Trả** → để quá hạn rồi nhận trả → phạt được tạo → admin **Ghi nhận** tiền phạt thu tại quầy ở trang **Phạt**.
 
+## Chuyển sang máy khác
+
+Ảnh đại diện và ảnh bìa **tải lên** không nằm trong git, DB chỉ lưu đường dẫn. Chuyển DB sang máy khác thì phải chép kèm ảnh.
+
+- **Cách 2:** chép thư mục `backend/uploads/` sang đúng chỗ đó trên máy mới, cùng với bản dump DB.
+- **Cách 1:** ảnh nằm trong volume `uploads-prod-data`. Khi backend đang chạy:
+
+```bash
+# máy cũ: lấy ảnh ra thư mục uploads/, rồi chép thư mục này sang thư mục gốc dự án trên máy mới
+docker compose -f docker-compose.prod.yml cp backend:/app/uploads/. ./uploads
+# máy mới: đưa ảnh vào volume và trả quyền ghi cho backend
+docker compose -f docker-compose.prod.yml cp ./uploads/. backend:/app/uploads
+docker compose -f docker-compose.prod.yml exec -u root backend chown -R app:app uploads
+```
+
+Ảnh bìa của 50 sách mẫu (chế độ phát triển) đi kèm repo trong `frontend/public/seed-covers/`, không cần chép và không cần Internet. Nguồn ảnh: [Open Library](https://openlibrary.org/dev/docs/api/covers).
+
 ## Biến môi trường
 
 | Biến | Bắt buộc | Ý nghĩa |
@@ -200,6 +218,8 @@ Thời gian trong DB luôn lưu theo **UTC**. "Hôm nay", hạn trả và tiền
 | Đăng nhập xong nhưng tải lại trang thì bị đăng xuất | Hãy mở app bằng **`localhost`**, không dùng địa chỉ IP. Cookie đăng nhập có cờ `Secure`, và trình duyệt chỉ gửi cookie này qua HTTPS hoặc `localhost` |
 | Đổi `ADMIN_EMAIL` trong `.env` nhưng không có admin mới | Admin chỉ được tạo khi DB chưa có admin nào. Dùng admin hiện có để đổi vai trò người khác trong trang **Người dùng** |
 | `npm run dev` báo lỗi phiên bản Node | Cần Node 20.19+ hoặc 22.12+ |
+| Ảnh tải lên không hiện trên máy khác | Ảnh không đi theo git hay DB, xem [Chuyển sang máy khác](#chuyển-sang-máy-khác). Ở Cách 2 còn phải chạy backend với thư mục làm việc là `backend/`, nếu không backend đọc `uploads/` ở chỗ khác |
+| Sách mẫu không có ảnh bìa | Kéo code mới nhất rồi chạy lại backend (`./mvnw clean spring-boot:run`) để Flyway nạp lại dữ liệu mẫu. Còn thiếu thì mở DevTools → Network → Img để xem request ảnh nào lỗi |
 
 ## Cấu trúc thư mục
 

@@ -84,7 +84,7 @@ export default function CoverDropzone({ value, title, onChange, error }) {
         size="small"
         label="Hoặc dán link ảnh"
         placeholder="https://..."
-        value={value.startsWith('/api/covers/') ? '' : value}
+        value={value.startsWith('/api/covers/') || value.startsWith('/seed-covers/') ? '' : value}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
