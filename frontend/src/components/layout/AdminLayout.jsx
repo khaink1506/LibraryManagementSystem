@@ -136,7 +136,7 @@ function WorkspaceSwitcher({ user, collapsed, onNavigate }) {
       {!collapsed && (
         <>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold">Thư viện</span>
+            <span className="block truncate text-sm font-bold">KHK Library</span>
             <span className="block truncate text-xs text-muted">Khu làm việc</span>
           </span>
           <ChevronsUpDown size={16} className="shrink-0 text-muted" aria-hidden="true" />

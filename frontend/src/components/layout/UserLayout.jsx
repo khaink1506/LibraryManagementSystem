@@ -39,7 +39,8 @@ export default function UserLayout() {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-line bg-[var(--glass)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 sm:gap-2 sm:px-6">
+        {/* narrow phones: tighten so the brand and every button fit down to 320px */}
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 max-[390px]:gap-0 max-[390px]:px-3 max-[390px]:[&_.size-10]:w-9 sm:gap-2 sm:px-6">
           <button type="button" className={`${ICON_BUTTON} -ml-2 md:hidden`} onClick={() => setDrawerOpen(true)} aria-label="Mở menu">
             <Menu size={20} />
           </button>
@@ -68,7 +69,7 @@ export default function UserLayout() {
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-0.5 sm:gap-1.5">
+          <div className="ml-auto flex items-center gap-0.5 max-[390px]:gap-0 sm:gap-1.5">
             <SearchTrigger label="Tìm sách…" onClick={() => setPaletteOpen(true)} className={`w-56 max-xl:hidden ${headerSearch}`} />
             <button type="button" className={`${ICON_BUTTON} xl:hidden ${headerSearch}`} onClick={() => setPaletteOpen(true)} aria-label="Mở tìm kiếm nhanh">
               <Search size={19} aria-hidden="true" />

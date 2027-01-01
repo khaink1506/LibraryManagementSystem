@@ -1110,4 +1110,164 @@ describe('hoi quy B1-B9', () => {
       await waitFor(`!!document.querySelector('h1') && !document.body.innerText.includes('Đã có lỗi xảy ra')`, 'recovered')
     })
   }
+
+  // ---------- "KHK Library" branding ----------
+  const brandIn = (scope) => evaluate(`[...document.querySelectorAll('${scope} a[href="/"]')]
+    .filter(a => a.textContent.trim() === 'KHK Library' && a.checkVisibility())
+    .map(a => { const r = a.getBoundingClientRect(); const s = a.querySelector('svg'); const i = s.getBoundingClientRect()
+      return { left: r.left, right: r.right, height: r.height, paths: s.querySelectorAll('path').length, hidden: s.getAttribute('aria-hidden'), icon: [i.width, i.height] } })`)
+  const assertBrand = async (scope) => {
+    const found = await brandIn(scope)
+    assert.equal(found.length, 1, `${scope}: ${found.length} brand links`)
+    assert.deepEqual([found[0].paths, found[0].hidden, found[0].icon], [3, 'true', [18, 18]], scope)
+    return found[0]
+  }
+
+  test('brand: tab title, navbar, footer and copyright say KHK Library', async () => {
+    await open('/')
+    assert.equal(await evaluate('document.title'), 'KHK Library')
+    await assertBrand('header')
+    await assertBrand('footer')
+    assert.match(await evaluate(`document.querySelector('footer p').textContent`), /^© \d{4} KHK Library\./)
+    await shot('brand-home-light')
+    await evaluate(`document.querySelector('footer').scrollIntoView({ behavior: 'instant' })`)
+    await shot('brand-footer')
+  })
+
+  test('brand: dark mode, name keeps the text colour and the tile keeps its gradient', async () => {
+    await open('/', { dark: true })
+    const [same, gradient, icon] = await evaluate(`(a => [getComputedStyle(a).color === getComputedStyle(document.body).color, getComputedStyle(a.firstElementChild).backgroundImage, getComputedStyle(a.querySelector('svg')).color])(document.querySelector('header a[href="/"]'))`)
+    assert.equal(same, true)
+    assert.match(gradient, /linear-gradient/)
+    assert.equal(icon, 'rgb(255, 255, 255)')
+    await shot('brand-home-dark')
+  })
+
+  test('brand: auth pages, desktop panel and mobile header', async () => {
+    for (const [width, ready, scope] of [[1366, 'ở mọi nơi', 'aside'], [375, 'Đăng nhập', 'body']]) {
+      await visit('/login', ready, { width })
+      await assertBrand(scope)
+      await shot(`brand-login-${width}`)
+    }
+  })
+
+  test('brand: phone menu drawer', async () => {
+    await open('/', { width: 360, touch: true })
+    await evaluate(`document.querySelector('[aria-label="Mở menu"]').click()`)
+    await waitFor(`!!document.querySelector('.MuiDrawer-paper a[href="/"]')`)
+    await sleep(400)
+    await assertBrand('.MuiDrawer-paper')
+    await shot('brand-drawer-360')
+  })
+
+  test('brand: admin sidebar expanded and collapsed (name hidden)', async () => {
+    const forget = () => evaluate(`localStorage.removeItem('admin-sidebar-collapsed')`)
+    await visit('/admin/books', 'KHK Library', { role: 'ADMIN' })
+    try {
+      assert.equal(await evaluate(`(e => e.scrollWidth <= e.clientWidth)([...document.querySelectorAll('aside span')].find(s => s.textContent === 'KHK Library'))`), true, 'name truncated')
+      await shot('brand-admin')
+      await evaluate(`document.querySelector('aside button[aria-label="Thu gọn thanh bên"]').click()`)
+      await sleep(400)
+      assert.equal(await evaluate(`document.querySelector('aside').innerText.includes('KHK Library')`), false)
+      await shot('brand-admin-collapsed')
+    } finally {
+      await forget()
+    }
+  })
+
+  for (const role of [null, 'MEMBER', 'ADMIN']) {
+    test(`brand edge ${role ?? 'guest'}: 320-1100px the longer name stays on one line, nothing overlaps it`, async () => {
+      for (const width of [360, 768, 1024, 1100, 320]) {
+        await open('/', { width, role, name: 'Nguyễn Thị Hoàng Phương Thảo '.repeat(3) })
+        await evaluate('window.scrollTo(0, 700)')
+        await sleep(500)
+        const own = await assertBrand('header')
+        assert.ok(own.height <= 37 && own.left >= 0 && own.right <= width, `${width}px: ${JSON.stringify(own)}`)
+        if (width === 320 || width === 1024) await shot(`brand-header-${role ?? 'guest'}-${width}`)
+        for (const box of (await headerBoxes()).filter((b) => b.name !== 'KHK Library')) {
+          assert.ok(box.left >= own.right - 0.5 || box.right <= own.left + 0.5, `${width}px: ${box.name} overlaps the brand`)
+          assert.ok(box.right <= width + 0.5, `${width}px: ${box.name} pushed off screen (right edge ${box.right})`)
+        }
+      }
+    })
+  }
+
+  test('brand: favicon loads as an image, readable at 16px (gradient background, white mark)', async () => {
+    await open('/')
+    const res = await evaluate(`(async () => {
+      const img = new Image(); img.src = '/favicon.svg'; await img.decode()
+      const draw = (size) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.drawImage(img, 0, 0, size, size); return { c, d: x.getImageData(0, 0, size, size).data } }
+      const { c, d } = draw(16)
+      let white = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200 && d[i + 3] > 200) white++
+      return { white, edge: [...d.slice((8 * 16 + 1) * 4, (8 * 16 + 1) * 4 + 4)], png: [c.toDataURL(), draw(128).c.toDataURL()] }
+    })()`)
+    assert.ok(res.white >= 10, `white pixels at 16px: ${res.white}`)
+    assert.equal(res.edge[3], 255)
+    assert.ok(res.edge[2] > 200 && res.edge[0] < 180, `background ${res.edge}`)
+    if (process.env.SHOTS) res.png.forEach((url, i) => writeFileSync(join(process.env.SHOTS, `favicon-${i ? 128 : 16}.png`), url.split(',')[1], 'base64'))
+  })
+
+  test('brand error: still shown when the catalog calls fail (home and login)', async () => {
+    await open('/', { fail: ['/books', '/books/popular', '/genres/tree'] })
+    await assertBrand('header')
+    await visit('/login', 'ở mọi nơi', { fail: ['/books'] })
+    await assertBrand('aside')
+  })
+
+  test('brand error: a page that throws keeps the branded header', async () => {
+    const api = (path) => (path === '/me/fines' ? { unpaidTotalMinor: 0 } : undefined)
+    await visit('/me/fines', 'Đã có lỗi xảy ra', { role: 'MEMBER', api })
+    await assertBrand('header')
+  })
+
+  // ---------- narrow phones: header tightened below 390px ----------
+  const nameSize = (scope) => evaluate(`[...document.querySelectorAll('${scope} a[href="/"] span')].filter(e => e.textContent === 'KHK Library' && e.checkVisibility()).map(e => getComputedStyle(e).fontSize)`)
+
+  for (const role of [null, 'MEMBER', 'LIBRARIAN', 'ADMIN']) {
+    test(`narrow ${role ?? 'guest'}: 320-430px "Mở menu" and every header control keep their size and stay on screen`, async () => {
+      for (const width of [320, 344, 360, 375, 389, 390, 412, 430]) {
+        await open('/', { width, role, touch: true })
+        await evaluate('window.scrollTo(0, 700)')
+        await sleep(500)
+        const boxes = await headerBoxes()
+        const menu = boxes.find((b) => b.name === 'Mở menu')
+        console.log(`menu ${role ?? 'guest'} ${width}px: ${menu.width}`)
+        assert.ok(menu.width >= 30 && menu.height >= 39.5, `${width}px: menu ${menu.width}x${menu.height}`)
+        boxes.forEach((box, i) => {
+          assert.ok(box.left >= -0.5 && box.right <= width + 0.5, `${width}px: ${box.name} off screen ${box.left}..${box.right}`)
+          assert.ok(box.width >= 30, `${width}px: ${box.name} squeezed to ${box.width}`)
+          for (const other of boxes.slice(i + 1))
+            assert.ok(box.right <= other.left + 0.5 || other.right <= box.left + 0.5, `${width}px: ${box.name} overlaps ${other.name}`)
+        })
+        assert.deepEqual(await nameSize('header'), [width < 390 ? '15px' : '17px'], `${width}px`)
+        if (width === 320 || width === 389) await shot(`narrow-${role ?? 'guest'}-${width}`)
+      }
+    })
+  }
+
+  test('narrow: shared Brand in phone menu and auth pages (footer hidden) fits at 320-389px', async () => {
+    const fits = async (scope, width) => {
+      assert.deepEqual(await nameSize(scope), ['15px'], `${scope} ${width}px`)
+      const own = await assertBrand(scope)
+      assert.ok(own.left >= 0 && own.right <= width && own.height <= 37, `${scope} ${width}px: ${JSON.stringify(own)}`)
+      return own
+    }
+    for (const width of [320, 389]) {
+      await open('/', { width, touch: true })
+      assert.equal(await evaluate(`document.querySelector('footer').checkVisibility()`), false, 'footer is desktop/tablet only')
+      await evaluate(`document.querySelector('[aria-label="Mở menu"]').click()`)
+      await waitFor(`!!document.querySelector('.MuiDrawer-paper a[href="/"]')`)
+      await sleep(400)
+      const own = await fits('.MuiDrawer-paper', width)
+      const close = await evaluate(`document.querySelector('[aria-label="Đóng menu"]').getBoundingClientRect().toJSON()`)
+      assert.ok(close.width >= 39.5 && close.left >= own.right, `${width}px: close button ${close.left} ${close.width}`)
+      await shot(`narrow-drawer-${width}`)
+      for (const path of ['/login', '/register', '/forgot-password']) {
+        await visit(path, 'KHK Library', { width })
+        await fits('header', width)
+      }
+      await shot(`narrow-auth-${width}`)
+    }
+  })
 })

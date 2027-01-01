@@ -40,7 +40,7 @@ export default function Footer() {
         </Column>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto max-w-7xl px-6 py-5 text-sm text-muted">© {YEAR} Thư viện. Tra cứu online, mượn và trả tại quầy.</p>
+        <p className="mx-auto max-w-7xl px-6 py-5 text-sm text-muted">© {YEAR} KHK Library. Tra cứu online, mượn và trả tại quầy.</p>
       </div>
     </footer>
   )

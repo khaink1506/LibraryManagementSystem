@@ -1,9 +1,10 @@
-import { ArrowLeft, Library } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router'
 import { bookApi } from '../../api/bookApi'
 import { useApiData } from '../../api/useApiData'
 import BookCover from '../../features/catalog/components/BookCover'
 import Brand from './Brand'
+import LogoMark from './LogoMark'
 import PageTransition from './PageTransition'
 import ThemeToggle, { ICON_BUTTON } from './ThemeToggle'
 
@@ -39,9 +40,9 @@ function BrandPanel() {
 
       <Link to="/" className="relative flex w-fit items-center gap-2.5 rounded-control text-white no-underline">
         <span className="flex size-9 items-center justify-center rounded-[10px] bg-white/15 backdrop-blur">
-          <Library size={18} strokeWidth={2.25} aria-hidden="true" />
+          <LogoMark />
         </span>
-        <span className="text-[17px] font-bold tracking-tight">Thư viện</span>
+        <span className="text-[17px] font-bold tracking-tight">KHK Library</span>
       </Link>
 
       {/* decorative: the same books are in the catalog */}
