@@ -6,6 +6,7 @@ import { lazy } from 'react'
 export const DeskPage = lazy(() => import('../features/desk/pages/DeskPage.jsx'))
 export const DeskLoansPage = lazy(() => import('../features/desk/pages/DeskLoansPage.jsx'))
 export const AdminDashboardPage = lazy(() => import('../features/admin/pages/AdminDashboardPage.jsx'))
+export const AdminAuthorsPage = lazy(() => import('../features/admin/pages/AdminAuthorsPage.jsx'))
 export const AdminBooksPage = lazy(() => import('../features/admin/pages/AdminBooksPage.jsx'))
 export const AdminGenresPage = lazy(() => import('../features/admin/pages/AdminGenresPage.jsx'))
 export const AdminUsersPage = lazy(() => import('../features/admin/pages/AdminUsersPage.jsx'))

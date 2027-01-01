@@ -13,6 +13,7 @@ import BookDetailPage from '../features/catalog/pages/BookDetailPage.jsx'
 import HomePage from '../features/catalog/pages/HomePage.jsx'
 import MyLoansPage from '../features/loans/pages/MyLoansPage.jsx'
 import {
+  AdminAuthorsPage,
   AdminBooksPage,
   AdminDashboardPage,
   AdminFinesPage,
@@ -76,6 +77,7 @@ export const router = createBrowserRouter(
         guarded('admin', <AdminDashboardPage />, 'ADMIN'),
         guarded('admin/books', <AdminBooksPage />, 'ADMIN'),
         guarded('admin/genres', <AdminGenresPage />, 'ADMIN'),
+        guarded('admin/authors', <AdminAuthorsPage />, 'LIBRARIAN'),
         guarded('admin/users', <AdminUsersPage />, 'ADMIN'),
         guarded('admin/fines', <AdminFinesPage />, 'ADMIN'),
         guarded('admin/policy', <AdminPolicyPage />, 'ADMIN'),

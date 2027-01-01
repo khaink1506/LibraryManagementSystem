@@ -25,7 +25,7 @@ Vai trò cao hơn có mọi quyền của vai trò thấp hơn: Quản trị (AD
 | 1.3 | Quên và đặt lại mật khẩu | Có | Có | Có | Có | |
 | 1.4 | Quản lý người dùng | | | | Có | |
 | 2.1 | Quản lý thể loại | | | | Có | |
-| 2.2 | Quản lý tác giả | | | Chỉ qua API (không có trang) | Qua API và form sách | |
+| 2.2 | Quản lý tác giả | | | Có | Có | |
 | 2.3 | Quản lý sách và tồn kho | | | | Có | |
 | 2.4 | Tra cứu sách | Có | Có | Có | Có | |
 | 3.1 | Cho mượn | | | Có | Có | |
@@ -122,15 +122,15 @@ Trên giao diện, `frontend/src/components/RequireRole.jsx` chỉ ẩn/chặn t
 - **File:** `controller/book/AdminGenreController.java`, `controller/book/GenreController.java`, `service/book/impl/GenreServiceImpl.java`, `features/admin/pages/AdminGenresPage.jsx`.
 
 ### 2.2 Quản lý tác giả
-- **Ai dùng:** LIBRARIAN+ (theo backend). **Không có trang quản lý tác giả trên giao diện.**
-- **Màn hình:** không có. Ô tác giả trong form sách ở `/admin/books` chỉ gợi ý tên; tên mới được tạo khi lưu sách.
+- **Ai dùng:** LIBRARIAN+.
+- **Màn hình:** `/admin/authors`. Ô tác giả trong form sách ở `/admin/books` gợi ý tên; tên mới được tạo khi lưu sách.
 - **API:** `GET /api/admin/authors`, `GET /api/admin/authors/{id}`, `POST /api/admin/authors`, `PUT /api/admin/authors/{id}`, `DELETE /api/admin/authors/{id}`.
 - **Luồng:**
   1. Tìm tác giả theo tên, mỗi người kèm số sách.
   2. Thêm mới, hoặc đổi tên (tên trên các sách của tác giả được cập nhật theo).
   3. Xoá tác giả không còn sách.
 - **Quy tắc:** tên không trùng (không phân biệt hoa thường và dấu); một sách có nhiều tác giả, giữ đúng thứ tự.
-- **File:** `controller/book/AdminAuthorController.java`, `service/book/impl/AuthorServiceImpl.java`, `features/admin/components/BookFormDialog.jsx`.
+- **File:** `controller/book/AdminAuthorController.java`, `service/book/impl/AuthorServiceImpl.java`, `features/admin/components/BookFormDialog.jsx`, `features/admin/pages/AdminAuthorsPage.jsx`, `api/authorApi.js`.
 
 ### 2.3 Quản lý sách và tồn kho
 - **Ai dùng:** ADMIN.
@@ -294,10 +294,9 @@ Chỉ ghi nhận, chưa sửa gì.
 
 1. **Thời điểm tạo khoản phạt.** `DESIGN.md` Phụ lục B và C mô tả khoản phạt được tạo khi trả trễ, còn lúc chưa trả chỉ hiện số tạm tính. Code (`FineAccrualJob`) tạo khoản phạt thật mỗi ngày khi sách chưa trả, nên khoản đó đã tính vào nợ chặn mượn và admin thu hoặc miễn được. Mục 1.2 và BFD 4.1 của chính `DESIGN.md` thì khớp code.
 2. **Danh sách API thiếu** (`DESIGN.md` Phụ lục D): `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` và toàn bộ `/api/admin/authors`.
-3. **Quản lý tác giả (2.2) không có giao diện.** Thủ thư được phép ở backend nhưng không có trang nào; giao diện chỉ gọi GET để gợi ý trong form sách, mà form này chỉ ADMIN vào được.
-4. **Chuông thông báo** (`DESIGN.md` 1.2) chỉ là phần giao diện, không có API hay bảng thông báo.
-5. **Số migration.** Đầu `DESIGN.md` ghi V33 (đúng với code), Phụ lục A ghi "V1 → V23".
-6. **Cấu trúc backend.** `CLAUDE.md` nói mỗi tính năng một package (có `payment`); code chia theo lớp (`controller`, `service`, …) rồi mới theo tính năng, không có package `payment`.
+3. **Chuông thông báo** (`DESIGN.md` 1.2) chỉ là phần giao diện, không có API hay bảng thông báo.
+4. **Số migration.** Đầu `DESIGN.md` ghi V33 (đúng với code), Phụ lục A ghi "V1 → V23".
+5. **Cấu trúc backend.** `CLAUDE.md` nói mỗi tính năng một package (có `payment`); code chia theo lớp (`controller`, `service`, …) rồi mới theo tính năng, không có package `payment`.
 
 ### Điểm đáng chú ý khi đọc code (chưa chạy thử)
 
