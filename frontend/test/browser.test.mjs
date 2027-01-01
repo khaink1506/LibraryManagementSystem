@@ -41,7 +41,8 @@ let requests = []
 // { hang: true } calls stay open until the next page, or they use up the browser's 6 sockets per host
 const hung = new Set()
 const dropHung = () => {
-  for (const res of hung) res.destroy()
+  // answered, not cut: Chrome re-sends a GET whose socket is cut, into the next test's request log
+  for (const res of hung) res.writeHead(503).end()
   hung.clear()
 }
 const DEFAULTS = { role: null, name: 'An', library: 30, popular: 6, genres: 9, loan: true, fail: [], slowMe: 0 }
@@ -98,7 +99,7 @@ const server = createServer((req, res) => {
     const status = data?.fail ?? (typeof data === 'number' ? data : 200)
     const send = () => {
       res.writeHead(status, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(status === 200 ? { success: true, data } : { success: false, code: data?.code, message: data?.message ?? 'x' }))
+      res.end(JSON.stringify(status === 200 ? { success: true, data } : { success: false, code: data?.code, message: data?.message ?? 'x', errors: data?.errors }))
     }
     // slowMe: delay for the reader panel calls only
     const delay = url.pathname.startsWith('/api/me/') ? scenario.slowMe : 0
@@ -141,9 +142,15 @@ async function waitFor(expression, what = expression) {
   assert.fail(`timeout: ${what}`)
 }
 
-async function open(path = '/', { width = 1366, height = 768, touch = false, dark = false, ...data } = {}) {
+// The old page must be gone before its hung calls are ended: Page.navigate can return while it still runs.
+async function leavePage() {
   await cdp('Page.navigate', { url: 'about:blank' })
+  await waitFor(`location.href === 'about:blank'`)
   dropHung()
+}
+
+async function open(path = '/', { width = 1366, height = 768, touch = false, dark = false, ...data } = {}) {
+  await leavePage()
   scenario = { ...DEFAULTS, ...data }
   requests = []
   await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch })
@@ -624,8 +631,7 @@ describe('hoi quy B1-B9', () => {
 
   // unlike open(), does not expect the reader header: auth, staff and error screens have none
   async function visit(path, ready, { width = 1366, ...data } = {}) {
-    await cdp('Page.navigate', { url: 'about:blank' })
-    dropHung()
+    await leavePage()
     scenario = { ...DEFAULTS, ...data }
     requests = []
     pageErrors.length = 0
@@ -1067,7 +1073,7 @@ describe('hoi quy B1-B9', () => {
     assert.equal(columns, 2)
   })
 
-  for (const [role, path] of [['MEMBER', '/desk'], ['MEMBER', '/desk/loans'], ['MEMBER', '/admin'], ['MEMBER', '/admin/books'], ['LIBRARIAN', '/admin'], ['LIBRARIAN', '/admin/books'], ['LIBRARIAN', '/admin/policy']]) {
+  for (const [role, path] of [['MEMBER', '/desk'], ['MEMBER', '/desk/loans'], ['MEMBER', '/admin'], ['MEMBER', '/admin/books'], ['MEMBER', '/admin/authors'], ['LIBRARIAN', '/admin'], ['LIBRARIAN', '/admin/books'], ['LIBRARIAN', '/admin/policy']]) {
     test(`B8: ${role} on ${path} gets a title and a way home, no staff data requested`, async () => {
       await visit(path, 'Không có quyền truy cập', { role })
       assert.deepEqual(requests.filter((r) => /^\/(desk|admin)/.test(r)), [])
@@ -1075,6 +1081,328 @@ describe('hoi quy B1-B9', () => {
       await waitFor(`location.pathname === '/'`)
     })
   }
+
+  // ---------- /admin/authors ----------
+  const authors = [{ id: 1, name: 'Nam Cao', bookCount: 2 }, { id: 2, name: 'Tác giả trống', bookCount: 0 }]
+
+  test('authors: LIBRARIAN gets the page and sidebar link; delete is disabled while books exist', async () => {
+    const api = (path) => (path === '/admin/authors' ? paged(authors) : undefined)
+    await visit('/admin/authors', 'Nam Cao', { role: 'LIBRARIAN', api })
+    assert.equal(await evaluate(`document.querySelector('h1').textContent`), 'Tác giả')
+    assert.equal(await evaluate(`!!document.querySelector('a[href="/admin/authors"][aria-current=page]')`), true)
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Xóa Nam Cao"]').disabled`), true)
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Xóa Tác giả trống"]').disabled`), false)
+  })
+
+  test('authors: a taken name keeps the dialog and the text; success closes it and reloads', async () => {
+    const posts = []
+    const api = (path, method, body) => {
+      if (path !== '/admin/authors') return undefined
+      if (method !== 'POST') return paged(authors)
+      posts.push(body)
+      return posts.length === 1 ? { fail: 409, code: 'AUTHOR_NAME_TAKEN', message: 'Tên tác giả đã tồn tại' } : { id: 3, name: 'Nam Cao' }
+    }
+    await visit('/admin/authors', 'Nam Cao', { role: 'LIBRARIAN', api })
+    await click('Thêm tác giả', 'button')
+    await waitFor(`!!document.querySelector('[role=dialog] input')`)
+    await evaluate(`document.querySelector('[role=dialog] input').focus()`)
+    await cdp('Input.insertText', { text: 'Nam Cao' })
+    await click('Lưu', '[role=dialog] button')
+    await see('Tên tác giả đã tồn tại')
+    assert.equal(await evaluate(`document.querySelector('[role=dialog] input').value`), 'Nam Cao')
+    const reads = () => requests.filter((r) => r === '/admin/authors').length
+    const before = reads() // the two POSTs share the path, so one more comes from the second save
+    await click('Lưu', '[role=dialog] button')
+    await dialogGone()
+    for (let i = 0; i < 40 && reads() < before + 2; i++) await sleep(50)
+    assert.equal(reads(), before + 2)
+    assert.deepEqual(posts, ['{"name":"Nam Cao"}', '{"name":"Nam Cao"}'])
+  })
+
+  // a small stateful author API: list with q/page/size, writes recorded; fail[method] makes that write fail
+  function authorServer(names, { size = 20, fail = {} } = {}) {
+    const server = { rows: names.map(([name, bookCount = 0], i) => ({ id: i + 1, name, bookCount })), writes: [], fail }
+    server.api = (path, method, body, query) => {
+      if (!path.startsWith('/admin/authors')) return undefined
+      if (method === 'GET') {
+        const found = server.rows.filter((r) => r.name.includes(query.get('q') ?? ''))
+        // like Spring's Pageable: a page that is not a whole number, or is negative, means 0
+        const raw = query.get('page') ?? ''
+        const page = /^[+-]?\d+$/.test(raw) ? Math.max(0, Number(raw)) : 0
+        return { content: found.slice(page * size, page * size + size), page, size, totalElements: found.length, totalPages: Math.ceil(found.length / size) }
+      }
+      server.writes.push([method, path, body])
+      if (server.fail[method]) return server.fail[method]
+      const id = Number(path.split('/')[3])
+      if (method === 'DELETE') server.rows = server.rows.filter((r) => r.id !== id)
+      if (method === 'PUT') server.rows = server.rows.map((r) => (r.id === id ? { ...r, ...JSON.parse(body) } : r))
+      return {}
+    }
+    return server
+  }
+  const openAuthors = (server, { path = '/admin/authors', ready = 'Nam Cao', ...data } = {}) =>
+    visit(path, ready, { role: 'LIBRARIAN', api: server.api, ...data })
+  const press = async (label) => {
+    const button = `document.querySelector('[aria-label="${label}"]')`
+    await waitFor(`!!${button}`, label)
+    await evaluate(`${button}.click()`)
+  }
+  const typeInto = async (selector, text) => {
+    await waitFor(`!!document.querySelector('${selector}')`)
+    await evaluate(`(i => { i.focus(); i.select() })(document.querySelector('${selector}'))`)
+    if (text) await cdp('Input.insertText', { text })
+    else for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 })
+  }
+  const DIALOG_INPUT = '[role=dialog] input'
+  const SEARCH = 'input[placeholder="Tìm theo tên tác giả"]'
+  const submitSearch = () => evaluate(`document.querySelector('${SEARCH}').form.requestSubmit()`)
+  const tableNames = () => evaluate(`[...document.querySelectorAll('main tbody tr td:first-child')].map(e => e.textContent)`)
+  const saveDisabled = () => evaluate(`${find('Lưu', '[role=dialog] button')}.disabled`)
+  const listReads = () => requests.filter((r) => /^\/admin\/authors(\?|$)/.test(r))
+
+  test('authors: ADMIN opens the page with the sidebar link', async () => {
+    await openAuthors(authorServer([['Nam Cao', 2]]), { role: 'ADMIN' })
+    assert.equal(await evaluate(`document.querySelector('h1').textContent`), 'Tác giả')
+    assert.equal(await evaluate(`!!document.querySelector('a[href="/admin/authors"][aria-current=page]')`), true)
+    assert.deepEqual(await tableNames(), ['Nam Cao'])
+  })
+
+  test('authors: guest is sent to login and no author data is requested', async () => {
+    await visit('/admin/authors', 'ở mọi nơi', {})
+    assert.equal(await evaluate('location.pathname'), '/login')
+    assert.deepEqual(requests.filter((r) => r.startsWith('/admin')), [])
+  })
+
+  test('authors: rename is prefilled, warns about books, sends PUT and reloads', async () => {
+    const server = authorServer([['Nam Cao', 2]])
+    await openAuthors(server)
+    await press('Sửa Nam Cao')
+    await see('Tên trên 2 sách của tác giả này sẽ đổi theo.')
+    assert.equal(await evaluate(`document.querySelector('${DIALOG_INPUT}').value`), 'Nam Cao')
+    await typeInto(DIALOG_INPUT, 'Nam Cao (mới)')
+    await evaluate(`document.querySelector('${DIALOG_INPUT}').form.requestSubmit()`) // what Enter does
+    await dialogGone()
+    await see('Đã cập nhật tác giả.')
+    await see('Nam Cao (mới)')
+    assert.deepEqual(server.writes, [['PUT', '/admin/authors/1', '{"name":"Nam Cao (mới)"}']])
+  })
+
+  test('authors boundary: blank name cannot be saved; input stops at 255 characters; cancel sends nothing', async () => {
+    const server = authorServer([['Nam Cao', 0]])
+    await openAuthors(server)
+    await click('Thêm tác giả', 'button')
+    await waitFor(`!!document.querySelector('${DIALOG_INPUT}')`)
+    assert.equal(await saveDisabled(), true, 'empty')
+    assert.equal(await has('sẽ đổi theo'), false)
+    await typeInto(DIALOG_INPUT, '    ')
+    assert.equal(await saveDisabled(), true, 'spaces only')
+    await evaluate(`document.querySelector('${DIALOG_INPUT}').form.requestSubmit()`)
+    await typeInto(DIALOG_INPUT, 'a'.repeat(300))
+    assert.equal(await evaluate(`document.querySelector('${DIALOG_INPUT}').value.length`), 255)
+    await click('Hủy', '[role=dialog] button')
+    await dialogGone()
+    assert.deepEqual(server.writes, [])
+  })
+
+  for (const [title, reply, message] of [
+    ['a field error from the backend', { fail: 400, code: 'VALIDATION_ERROR', message: 'Dữ liệu không hợp lệ', errors: [{ field: 'name', message: 'Tên tác giả tối đa 255 ký tự' }] }, 'Tên tác giả tối đa 255 ký tự'],
+    ['404 for an author removed elsewhere', { fail: 404, code: 'RESOURCE_NOT_FOUND', message: 'Không tìm thấy dữ liệu' }, 'Không tìm thấy dữ liệu'],
+    ['500 without an error body code', { fail: 500 }, 'Không thể kết nối máy chủ'],
+  ]) {
+    test(`authors error: rename gets ${title}: shown in the dialog, text kept`, async () => {
+      await openAuthors(authorServer([['Nam Cao', 0]], { fail: { PUT: reply } }))
+      await press('Sửa Nam Cao')
+      await typeInto(DIALOG_INPUT, 'Tên khác')
+      await click('Lưu', '[role=dialog] button')
+      await see(message)
+      assert.equal(await evaluate(`document.querySelector('${DIALOG_INPUT}').value`), 'Tên khác')
+      assert.equal(await saveDisabled(), false)
+    })
+  }
+
+  test('authors: delete asks first, cancel sends nothing, confirm sends DELETE and reloads', async () => {
+    const server = authorServer([['Nam Cao', 0], ['Tô Hoài', 0]])
+    await openAuthors(server)
+    await press('Xóa Tô Hoài')
+    await see('Xóa tác giả Tô Hoài?')
+    await click('Hủy', '[role=dialog] button')
+    await dialogGone()
+    assert.deepEqual(server.writes, [])
+    await press('Xóa Tô Hoài')
+    await click('Xóa', '[role=dialog] button')
+    await dialogGone()
+    await see('Đã xóa tác giả Tô Hoài.')
+    await waitFor(`document.querySelectorAll('main tbody tr').length === 1`)
+    assert.deepEqual(server.writes, [['DELETE', '/admin/authors/2', '']])
+  })
+
+  test('authors error: AUTHOR_IN_USE stays in the delete dialog and the row stays', async () => {
+    const server = authorServer([['Nam Cao', 0]], { fail: { DELETE: { fail: 409, code: 'AUTHOR_IN_USE', message: 'Tác giả đang có sách, chưa thể xóa' } } })
+    await openAuthors(server)
+    await press('Xóa Nam Cao')
+    await click('Xóa', '[role=dialog] button')
+    await waitFor(`document.querySelector('[role=dialog] [role=alert]')?.textContent.includes('Tác giả đang có sách, chưa thể xóa')`)
+    assert.deepEqual(await tableNames(), ['Nam Cao'])
+    await click('Hủy', '[role=dialog] button')
+    await dialogGone()
+    assert.equal(await has('Đã xóa'), false)
+  })
+
+  test('authors: search and paging live in the URL; a new search returns to page 1', async () => {
+    const server = authorServer([['Nam Cao'], ['Tô Hoài'], ['Nam Ông'], ['100%_thật'], ['Xuân Diệu']], { size: 2 })
+    await openAuthors(server)
+    await click('2', 'main .MuiPagination-root button')
+    await see('Nam Ông')
+    assert.equal(await evaluate('location.search'), '?page=1')
+    assert.deepEqual(await tableNames(), ['Nam Ông', '100%_thật'])
+    await typeInto(SEARCH, '  Nam  ')
+    await submitSearch()
+    await waitFor(`location.search === '?q=Nam'`)
+    await waitFor(`document.querySelector('main tbody td').textContent === 'Nam Cao'`)
+    assert.deepEqual(await tableNames(), ['Nam Cao', 'Nam Ông'])
+    assert.equal(await evaluate(`!!document.querySelector('main .MuiPagination-root')`), false, 'one page: no pagination')
+    await typeInto(SEARCH, '%_')
+    await submitSearch()
+    await see('100%_thật')
+    assert.equal(new URL(listReads().at(-1), 'http://x').searchParams.get('q'), '%_')
+    await typeInto(SEARCH, 'không có ai')
+    await submitSearch()
+    await see('Không tìm thấy tác giả.')
+    await typeInto(SEARCH, '')
+    await submitSearch()
+    await see('Tô Hoài')
+    assert.equal(await evaluate('location.search'), '')
+  })
+
+  test('authors: opening a URL with q and page fills the box and asks for that page', async () => {
+    const server = authorServer([['Nam Cao'], ['Nam Ông'], ['Nam Xương']], { size: 2 })
+    await openAuthors(server, { path: '/admin/authors?q=Nam&page=1', ready: 'Nam Xương' })
+    assert.equal(await evaluate(`document.querySelector('${SEARCH}').value`), 'Nam')
+    assert.equal(listReads()[0], '/admin/authors?q=Nam&page=1')
+  })
+
+  test('authors boundary: deleting the only row of a later page goes back one page', async () => {
+    const server = authorServer([['Nam Cao'], ['Tô Hoài'], ['Xuân Diệu']], { size: 2 })
+    await openAuthors(server, { path: '/admin/authors?page=1', ready: 'Xuân Diệu' })
+    await press('Xóa Xuân Diệu')
+    await click('Xóa', '[role=dialog] button')
+    await dialogGone()
+    await see('Nam Cao')
+    assert.deepEqual(await tableNames(), ['Nam Cao', 'Tô Hoài'])
+    assert.equal(await evaluate(`new URLSearchParams(location.search).get('page') ?? '0'`), '0')
+    assert.equal(await has('Chưa có tác giả nào.'), false)
+  })
+
+  test('authors boundary: a rename that empties a later page of a search goes back one page', async () => {
+    const server = authorServer([['Nam Cao'], ['Nam Ông'], ['Nam Xương']], { size: 2 })
+    await openAuthors(server, { path: '/admin/authors?q=Nam&page=1', ready: 'Nam Xương' })
+    await press('Sửa Nam Xương')
+    await typeInto(DIALOG_INPUT, 'Tô Hoài')
+    await click('Lưu', '[role=dialog] button')
+    await see('Nam Ông')
+    assert.deepEqual(await tableNames(), ['Nam Cao', 'Nam Ông'])
+    assert.equal(await evaluate('location.search'), '?q=Nam&page=0')
+  })
+
+  test('authors boundary: deleting the last author of the only page shows the empty state', async () => {
+    await openAuthors(authorServer([['Nam Cao']]))
+    await press('Xóa Nam Cao')
+    await click('Xóa', '[role=dialog] button')
+    await see('Chưa có tác giả nào.')
+  })
+
+  // the list reads settle: nothing more is requested after a quiet period
+  const settledReads = async () => {
+    await sleep(600)
+    return listReads()
+  }
+
+  test('authors boundary: a rename that still matches the search stays on the later page', async () => {
+    const server = authorServer([['Nam Cao'], ['Nam Ông'], ['Nam Xương']], { size: 2 })
+    await openAuthors(server, { path: '/admin/authors?q=Nam&page=1', ready: 'Nam Xương' })
+    await press('Sửa Nam Xương')
+    await typeInto(DIALOG_INPUT, 'Nam Xuân')
+    await click('Lưu', '[role=dialog] button')
+    await dialogGone()
+    await see('Nam Xuân')
+    assert.deepEqual(await settledReads(), ['/admin/authors?q=Nam&page=1', '/admin/authors?q=Nam&page=1'])
+    assert.equal(await evaluate('location.search'), '?q=Nam&page=1')
+    assert.deepEqual(await tableNames(), ['Nam Xuân'])
+  })
+
+  test('authors boundary: ?page past the end goes straight to the last page with data', async () => {
+    const server = authorServer([['Nam Cao'], ['Tô Hoài'], ['Xuân Diệu']], { size: 2 })
+    await openAuthors(server, { path: '/admin/authors?page=5', ready: 'Xuân Diệu' })
+    assert.deepEqual(await settledReads(), [5, 1].map((p) => `/admin/authors?page=${p}`))
+    assert.equal(await evaluate('location.search'), '?page=1')
+  })
+
+  for (const [title, path, message, expected] of [
+    ['a search with no result', '/admin/authors?q=zzz&page=3', 'Không tìm thấy tác giả.', [3, 0].map((p) => `/admin/authors?q=zzz&page=${p}`)],
+    ['no authors at all', '/admin/authors?page=3', 'Chưa có tác giả nào.', [3, 0].map((p) => `/admin/authors?page=${p}`)],
+  ]) {
+    test(`authors boundary: ?page past the end with ${title} stops at page 0`, async () => {
+      await openAuthors(authorServer([]), { path, ready: message })
+      await waitFor(`new URLSearchParams(location.search).get('page') === '0'`)
+      assert.deepEqual(await settledReads(), expected)
+      await see(message)
+    })
+  }
+
+  test('authors boundary: a slow previous page is requested once, no second step back meanwhile', async () => {
+    const server = authorServer([['Nam Cao'], ['Tô Hoài'], ['Nam Ông'], ['Hồ Anh'], ['Xuân Diệu']], { size: 2 })
+    const api = (path, method, body, query) => (method === 'GET' && query.get('page') === '1' ? { hang: true } : server.api(path, method, body, query))
+    await visit('/admin/authors?page=2', 'Xuân Diệu', { role: 'LIBRARIAN', api })
+    await press('Xóa Xuân Diệu')
+    await click('Xóa', '[role=dialog] button')
+    await dialogGone()
+    await waitFor(`location.search === '?page=1'`)
+    assert.deepEqual(await settledReads(), ['/admin/authors?page=2', '/admin/authors?page=2', '/admin/authors?page=1'])
+    assert.equal(await evaluate('location.search'), '?page=1')
+    assert.equal(await has('Chưa có tác giả nào.'), false)
+  })
+
+  test('authors boundary: ?page=01 past the end is read as a number and steps back', async () => {
+    const server = authorServer([['Nam Cao']])
+    await openAuthors(server, { path: '/admin/authors?page=01' })
+    assert.deepEqual(await settledReads(), ['/admin/authors?page=01', '/admin/authors?page=0'])
+    assert.equal(await evaluate('location.search'), '?page=0')
+  })
+
+  for (const value of ['abc', '-1', '1.5']) {
+    for (const [title, names, ready] of [['with authors', [['Nam Cao'], ['Tô Hoài'], ['Xuân Diệu']], 'Nam Cao'], ['without authors', [], 'Chưa có tác giả nào.']]) {
+      test(`authors boundary: ?page=${value} ${title} is read once as page 0, no loop, no crash`, async () => {
+        await openAuthors(authorServer(names, { size: 2 }), { path: `/admin/authors?page=${value}`, ready })
+        assert.deepEqual(await settledReads(), [`/admin/authors?page=${value}`])
+        assert.equal(await evaluate('location.search'), `?page=${value}`)
+        assert.deepEqual(await tableNames(), names.slice(0, 2).map(([name]) => name))
+        await see(ready)
+        assert.deepEqual(pageErrors, [])
+      })
+    }
+  }
+
+  test('authors: loading skeleton while the list is pending', async () => {
+    await visit('/admin/authors', 'Thêm tác giả', { role: 'LIBRARIAN', api: (path) => (path === '/admin/authors' ? { hang: true } : undefined) })
+    await waitFor(`!!document.querySelector('main .skeleton')`)
+    assert.equal(await has('Chưa có tác giả nào.'), false)
+  })
+
+  test('authors error: list fails, retry loads it', async () => {
+    const server = authorServer([['Nam Cao']])
+    let down = true
+    const api = (...args) => (down && args[0] === '/admin/authors' ? { fail: 500, code: 'INTERNAL_ERROR', message: 'Máy chủ đang lỗi' } : server.api(...args))
+    await visit('/admin/authors', 'Máy chủ đang lỗi', { role: 'LIBRARIAN', api })
+    down = false
+    await click('Thử lại', 'button')
+    await see('Nam Cao')
+    assert.equal(await has('Máy chủ đang lỗi'), false)
+  })
+
+  test('authors boundary: a 255 character name without spaces does not widen a phone screen', async () => {
+    await openAuthors(authorServer([['Nam Cao'], ['x'.repeat(255)]]), { width: 360 })
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
+  })
 
   // the text a reader sees must be the Vietnamese page, never React Router's or the exception itself
   async function assertErrorPage() {

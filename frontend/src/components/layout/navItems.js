@@ -7,6 +7,7 @@ import {
   FolderTree,
   LayoutDashboard,
   Library,
+  PenLine,
   Receipt,
   Settings,
   User,
@@ -54,6 +55,7 @@ export const STAFF_SECTIONS = [
     links: [
       { to: '/admin/books', label: 'Sách', icon: BookOpen, role: 'ADMIN' },
       { to: '/admin/genres', label: 'Thể loại', icon: FolderTree, role: 'ADMIN' },
+      { to: '/admin/authors', label: 'Tác giả', icon: PenLine, role: 'LIBRARIAN' },
     ],
   },
   {
